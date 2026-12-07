@@ -56,3 +56,8 @@ Use only approved, non-sensitive data; do not enter real patient information.
 Clearly label responses as educational and direct users to qualified professionals for medical decisions.
 Avoid logging sensitive inputs, credentials, or full conversation contents by default.
 Treat retrieved information as potentially incomplete or outdated and avoid presenting unsupported answers as fact.
+
+Free resources
+Embedding - https://jina.ai/
+LLM - https://aistudio.google.com/prompts/new_chat?model=gemini-3.8-flash or https://console.groq.com/keys
+
