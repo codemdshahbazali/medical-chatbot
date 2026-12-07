@@ -61,3 +61,11 @@ Free resources
 Embedding - https://jina.ai/
 LLM - https://aistudio.google.com/prompts/new_chat?model=gemini-3.8-flash or https://console.groq.com/keys
 
+Tech stack & Tools
+------------------------------------------
+Langchain
+Fast API (Rest API/Websocket)
+Async IO & Pydantic
+Pinecone
+Docker, AWS (AWS ECR, AWS EC2)
+Streamlit/HTML-CSS
