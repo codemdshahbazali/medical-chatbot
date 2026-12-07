@@ -2,7 +2,7 @@
 
 End-to-End Medical Chatbot
 Project Details
-Project details page: Project Link
+Project details page: **[Project Link](https://www.krishnaik.in/project/end-to-end-medical-chatbot)**
 
 Overview
 Build an educational medical chatbot that uses retrieval-augmented generation (RAG) to answer questions based on a collection of medical documents. The application should retrieve relevant information from the documents and use it to generate responses through a web interface.
