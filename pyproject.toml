@@ -1,0 +1,24 @@
+[project]
+name = "medical-chatbot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "parth"}
+]
+requires-python = ">=3.12"
+dependencies = [
+    "chonkie>=1.7.0",
+    "docling>=2.157.0",
+    "fastapi>=0.165.2",
+    "langchain>=1.5.2",
+    "pypdf2>=3.0.1",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+medical-chatbot = "medical_chatbot:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
