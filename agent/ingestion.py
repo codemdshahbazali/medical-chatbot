@@ -28,12 +28,12 @@ data_source_directory = "data"
 all_documents = []
 pdf_files = list(Path(data_source_directory).glob("*.pdf"))
 if Path(data_source_directory).exists():
-    print(data_source_directory)
 
     for pdf_file in pdf_files:
         print(f"{pdf_file.name}")
         loader = PyPDFLoader(pdf_file)
         docs = loader.load()
         all_documents.extend(docs)
+        print(docs[:200])
 
         print(f"✅ Loaded {len(docs)} pages")
