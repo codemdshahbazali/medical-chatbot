@@ -42,6 +42,37 @@ Obtain an approved medical document collection. Confirm that you have permission
 
 Implement and document the steps for preparing the knowledge base and running the application locally.
 
+## FastAPI Installation With uv
+
+The current project requires Python 3.12 or newer and uses `uv` for dependency management. From the project root, install the declared dependencies with:
+
+```bash
+uv sync
+```
+
+FastAPI can be added in two ways:
+
+| Command | What it installs |
+| --- | --- |
+| `uv add fastapi` | FastAPI and its required dependencies. |
+| `uv add "fastapi[standard]"` | The same FastAPI framework plus optional tools, including Uvicorn, the FastAPI CLI, HTTPX, Jinja2, and form/email validation support. |
+
+This project uses `fastapi[standard]` for the bundled tools. The `[standard]` syntax selects optional dependencies; it is not a different version of FastAPI. Uvicorn is also declared explicitly, but `uv` resolves shared dependencies without installing duplicate copies.
+
+Once `app/main.py` defines a FastAPI instance named `app`, start the development server with:
+
+```bash
+uv run fastapi dev app/main.py
+```
+
+Alternatively, run Uvicorn directly:
+
+```bash
+uv run uvicorn app.main:app --reload
+```
+
+The application will be available at `http://127.0.0.1:8000`, with interactive API documentation at `http://127.0.0.1:8000/docs`. These commands use development reload behavior and are not production deployment commands.
+
 Deployment
 After the application works locally, containerize it with Docker and, if deployment is part of the assignment, build a GitHub Actions pipeline for AWS ECR and EC2. Use GitHub secrets for credentials and least-privilege AWS permissions. Document any infrastructure and operating costs.
 
