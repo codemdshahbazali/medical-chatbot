@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "chonkie>=1.7.0",
+    "chromadb>=1.5.9",
     "docling>=2.157.0",
     "fastapi>=0.165.2",
     "fonttools>=4.69.1",
