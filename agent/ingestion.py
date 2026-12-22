@@ -4,13 +4,11 @@ import os
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader
-# from langchain_community.vectorstores import Chroma
+# from langchain_community.vectorstores import Chroma # depcricated
 from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 import hashlib
-
-load_dotenv()
 
 # print(f"langchain version: {langchain.__version__}")
 # print(f"lanchain core version: {core_version}")
@@ -74,6 +72,7 @@ def split_document(documents: list[Document]) -> list[Document]:
 
 
 def get_embeddings(model_name: str, base_url: str) -> OpenAIEmbeddings:
+    load_dotenv()
     return OpenAIEmbeddings(
         model=model_name,
         base_url=base_url
