@@ -128,7 +128,7 @@ if __name__ == "__main__":
     # vector_store = create_vectorstroe(chunks)
     vector_store = open_vector_store()
     results = vector_store.similarity_search(
-        "Tell me about Cancer",
+        query="Tell me about Cancer",
         k=10
     )
     print(results)
