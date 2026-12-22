@@ -4,7 +4,8 @@ import os
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_community.vectorstores import Chroma
+# from langchain_community.vectorstores import Chroma
+from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 import hashlib
@@ -72,10 +73,10 @@ def split_document(documents: list[Document]) -> list[Document]:
     return chunks
 
 
-def get_embeddings() -> OpenAIEmbeddings:
+def get_embeddings(model_name: str, base_url: str) -> OpenAIEmbeddings:
     return OpenAIEmbeddings(
-        model="qwen3-embedding-8b",
-        base_url='https://api.siemens.com/llm/v1'
+        model=model_name,
+        base_url=base_url
     )
 
 
@@ -90,7 +91,8 @@ def create_vectorstroe(chunks: list[Document]):
         for index, doc in enumerate(chunks)
     ]
 
-    embeddings = get_embeddings()
+    embeddings = get_embeddings(
+        'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
 
     vectorstore = Chroma.from_documents(
         collection_name="my_collection",
@@ -106,10 +108,26 @@ def create_vectorstroe(chunks: list[Document]):
     return vectorstore
 
 
+def open_vector_store() -> Chroma:
+    embeddings = get_embeddings(
+        'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
+
+    vectorstore = Chroma(
+        collection_name="my_collection",
+        embedding_function=embeddings,
+        persist_directory=str(
+            Path(__file__).resolve().parent.parent / "DB" / "vectordb"
+        )
+    )
+
+    return vectorstore
+
+
 if __name__ == "__main__":
-    all_documents = load_data("data")
-    chunks = split_document(all_documents)
-    vector_store = create_vectorstroe(chunks)
+    # all_documents = load_data("data")
+    # chunks = split_document(all_documents)
+    # vector_store = create_vectorstroe(chunks)
+    vector_store = open_vector_store()
     results = vector_store.similarity_search(
         "Tell me about Cancer",
         k=10
