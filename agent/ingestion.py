@@ -72,6 +72,13 @@ def split_document(documents: list[Document]) -> list[Document]:
     return chunks
 
 
+def get_embeddings() -> OpenAIEmbeddings:
+    return OpenAIEmbeddings(
+        model="qwen3-embedding-8b",
+        base_url='https://api.siemens.com/llm/v1'
+    )
+
+
 def create_vectorstroe(chunks: list[Document]):
 
     chunk_ids = [
@@ -83,11 +90,7 @@ def create_vectorstroe(chunks: list[Document]):
         for index, doc in enumerate(chunks)
     ]
 
-    embeddings = OpenAIEmbeddings(
-        model="qwen3-embedding-8b",
-        # The OpenAI client appends /embeddings to this base URL.
-        base_url='https://api.siemens.com/llm/v1'
-    )
+    embeddings = get_embeddings()
 
     vectorstore = Chroma.from_documents(
         collection_name="my_collection",
