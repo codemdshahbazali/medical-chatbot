@@ -4,6 +4,13 @@ from agent import ingestion
 app = FastAPI()
 
 
+@app.get("/")
+def home():
+    return {
+        "message": "Welcome to RAG based Medical Chatbot"
+    }
+
+
 @app.get("/api/injest")
 def inject_data():
     all_documents = ingestion.load_data("data")
