@@ -170,6 +170,18 @@ Here `query=cancer` is the search text, `&` separates the parameters, and `top_k
 
 For any of these routes, the client sends a request to Uvicorn, FastAPI matches its HTTP method and path to a registered function, validates any parameters, calls the function, and serializes its return value into a response. The endpoint functions are ordinary synchronous Python functions (`def`); FastAPI handles running them when requests arrive. The current application is an API for ingestion and retrieval, not yet a complete chat endpoint.
 
+## Query Transformations for RAG
+
+Query transformation can improve retrieval by reformulating a question before searching the knowledge base. Three complementary techniques are:
+
+- **Query rewriting:** Make the original question more specific and detailed to improve relevance.
+- **Step-back prompting:** Ask a broader question to retrieve background context.
+- **Sub-query decomposition:** Split a complex question into two to four simpler questions to cover its different aspects.
+
+For example, a question about climate change's environmental impacts could be rewritten to mention temperature and biodiversity, generalized to ask about climate change's overall effects, or decomposed into questions about biodiversity, oceans, weather, and terrestrial environments. These techniques can be used individually or combined. A GPT-4 model with a separate prompt template for each technique is one possible implementation.
+
+These are potential retrieval enhancements, not features of the current `/api/retrieve` endpoint, which searches the original query directly. The separate [query validation and transformation example](data/query_validation_transformation.py) uses rule-based normalization rather than these LLM-based techniques. Improved retrieval is not guaranteed and should be evaluated against representative questions and source documents.
+
 Deployment
 After the application works locally, containerize it with Docker and, if deployment is part of the assignment, build a GitHub Actions pipeline for AWS ECR and EC2. Use GitHub secrets for credentials and least-privilege AWS permissions. Document any infrastructure and operating costs.
 

@@ -1,7 +1,6 @@
 from langchain_core import __version__ as core_version
 from dotenv import load_dotenv
-import os
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import OpenAIEmbeddings
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader
 # from langchain_community.vectorstores import Chroma # depcricated
@@ -32,7 +31,6 @@ def load_data(dir_path: str) -> list[Document]:
     if Path(dir_path).exists():
         pdf_files = list(Path(dir_path).glob("*.pdf"))
         for pdf_file in pdf_files:
-            print(f"{pdf_file.name}")
             loader = PyPDFLoader(str(pdf_file))
             docs = loader.load()
             all_documents.extend(docs)
@@ -56,15 +54,6 @@ def split_document(documents: list[Document]) -> list[Document]:
         chunks = splitter.split_documents(documents)
 
         print(f"✂️ Split into {len(chunks)} chunks\n")
-
-        # Examine first 3 chunks
-        for i, chunk in enumerate(chunks[:3], 1):
-            print(f"{'='*70}")
-            print(f"Chunk {i} ({len(chunk.page_content)} chars):")
-            print(f"{'='*70}")
-            print(chunk.page_content[:300] + "..." if len(
-                chunk.page_content) > 300 else chunk.page_content)
-            print()
     else:
         print("No document to chunk")
 
@@ -107,28 +96,7 @@ def create_vectorstroe(chunks: list[Document]):
     return vectorstore
 
 
-def open_vector_store() -> Chroma:
-    embeddings = get_embeddings(
-        'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
-
-    vectorstore = Chroma(
-        collection_name="my_collection",
-        embedding_function=embeddings,
-        persist_directory=str(
-            Path(__file__).resolve().parent.parent / "DB" / "vectordb"
-        )
-    )
-
-    return vectorstore
-
-
 if __name__ == "__main__":
-    # all_documents = load_data("data")
-    # chunks = split_document(all_documents)
-    # vector_store = create_vectorstroe(chunks)
-    vector_store = open_vector_store()
-    results = vector_store.similarity_search(
-        query="Tell me about Cancer",
-        k=10
-    )
-    print(results)
+    all_documents = load_data("data")
+    chunks = split_document(all_documents)
+    vector_store = create_vectorstroe(chunks)
