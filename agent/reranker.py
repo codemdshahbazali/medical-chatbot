@@ -1,20 +1,47 @@
 from collections.abc import Sequence
-from pathlib import Path
 
-from flashrank import Ranker
-from langchain_community.document_compressors.flashrank_rerank import FlashrankRerank
+import httpx
 from langchain_core.documents import Document
+
+# Qwen3 re-rankers expect this prompt format, and the endpoint does not add it.
+# Without it, unrelated passages can score close to 1.0.
+_QWEN3_PREFIX = (
+    "<|im_start|>system\nJudge whether the Document meets the requirements based on "
+    "the Query and the Instruct provided. Note that the answer can only be "
+    '"yes" or "no".<|im_end|>\n<|im_start|>user\n'
+)
+_QWEN3_SUFFIX = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+_QWEN3_INSTRUCTION = (
+    "Given a web search query, retrieve relevant passages that answer the query"
+)
 
 
 class CrossEncoderReranker:
-    """Orders documents by cross-encoder relevance to a question."""
+    """Orders documents by relevance using a hosted /rerank endpoint."""
 
-    def __init__(self, model_name: str, cache_dir: Path):
-        # Loading the model is slow (and downloads it on first use): create once and reuse
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        client = Ranker(model_name=model_name, cache_dir=str(cache_dir))
+    def __init__(
+        self,
+        model_name: str,
+        base_url: str,
+        api_key: str,
+        timeout: float = 30.0,
+        transport: httpx.BaseTransport | None = None,
+    ):
         self._model_name = model_name
-        self._client = client
+        # One client per process, so connections are reused
+        self._client = httpx.Client(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=timeout,
+            transport=transport,  # None keeps proxy environment variables working
+        )
+
+    def _format(self, question: str, texts: list[str]) -> tuple[str, list[str]]:
+        if "qwen3-reranker" not in self._model_name.lower():
+            return question, texts
+
+        query = f"{_QWEN3_PREFIX}<Instruct>: {_QWEN3_INSTRUCTION}\n<Query>: {question}\n"
+        return query, [f"<Document>: {text}{_QWEN3_SUFFIX}" for text in texts]
 
     def rerank(
         self, question: str, documents: Sequence[Document], top_n: int
@@ -22,13 +49,29 @@ class CrossEncoderReranker:
         if not documents:
             return []
 
-        compressor = FlashrankRerank(
-            client=self._client, model=self._model_name, top_n=top_n
+        query, texts = self._format(question, [doc.page_content for doc in documents])
+        response = self._client.post(
+            "rerank",
+            json={
+                "model": self._model_name,
+                "query": query,
+                "documents": texts,
+                "top_n": top_n,
+            },
         )
-        reranked = list(compressor.compress_documents(documents, question))
+        response.raise_for_status()
 
-        # FlashRank returns NumPy floats, which FastAPI cannot serialise to JSON
-        for doc in reranked:
-            doc.metadata["relevance_score"] = float(doc.metadata["relevance_score"])
-
+        reranked = []
+        for result in response.json()["results"]:
+            # "index" points back into the list we sent, so metadata is preserved
+            source = documents[result["index"]]
+            reranked.append(
+                Document(
+                    page_content=source.page_content,
+                    metadata={
+                        **source.metadata,
+                        "relevance_score": float(result["relevance_score"]),
+                    },
+                )
+            )
         return reranked

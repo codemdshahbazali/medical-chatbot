@@ -174,13 +174,14 @@ For any of these routes, the client sends a request to Uvicorn, FastAPI matches 
 
 `GET /api/retrieve?query=...&top_k=...` now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_k` is optional (1-20).
 
-Run ingestion before the first query. The re-ranker model is downloaded to `.cache/flashrank` on first use. Settings can be overridden in `.env`:
+Run ingestion before the first query. Re-ranking uses the hosted `qwen3-reranker-0.6b` model and authenticates with `OPENAI_API_KEY`. Settings can be overridden in `.env`:
 
 | Variable | Default |
 | --- | --- |
-| `RAG_RERANKER_MODEL` | `ms-marco-MiniLM-L-12-v2` |
+| `RAG_RERANKER_MODEL` | `qwen3-reranker-0.6b` |
+| `RAG_RERANKER_BASE_URL` | `https://api.siemens.com/llm/v1` |
+| `RAG_RERANKER_TIMEOUT` (seconds) | `30` |
 | `RAG_RERANKER_TOP_N` | `6` |
-| `RAG_RERANKER_CACHE_DIR` | `.cache/flashrank` |
 | `RAG_MAX_QUERY_CONCURRENCY` | `5` |
 
 Run the tests with `uv run pytest`.

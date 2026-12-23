@@ -15,7 +15,8 @@ class RetrievalSettings(BaseSettings):
         extra="ignore",
     )
 
-    reranker_model: str = "ms-marco-MiniLM-L-12-v2"
+    reranker_model: str = "qwen3-reranker-0.6b"
+    reranker_base_url: str = "https://api.siemens.com/llm/v1"
+    reranker_timeout: float = Field(default=30.0, gt=0)
     reranker_top_n: int = Field(default=6, ge=1)
-    reranker_cache_dir: Path = PROJECT_ROOT / ".cache" / "flashrank"
     max_query_concurrency: int = Field(default=5, ge=1)

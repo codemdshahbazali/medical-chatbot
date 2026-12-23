@@ -1,14 +1,16 @@
 """Query transformation -> hybrid search -> deduplication -> re-ranking."""
 
 import logging
+import os
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Protocol
 
+from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 
-from agent.config import RetrievalSettings
+from agent.config import PROJECT_ROOT, RetrievalSettings
 from agent.query_transformation import transform_query
 from agent.reranker import CrossEncoderReranker
 from agent.retrieval import get_hybrid_retriever, open_vector_store
@@ -86,12 +88,16 @@ class ContextRetriever:
 @lru_cache(maxsize=1)
 def get_context_retriever() -> ContextRetriever:
     """Build once per process. Call cache_clear() after re-ingesting documents."""
+    load_dotenv(PROJECT_ROOT / ".env")
     settings = RetrievalSettings()
     return ContextRetriever(
         transform=transform_query,
         retriever=get_hybrid_retriever(open_vector_store()),
         reranker=CrossEncoderReranker(
-            settings.reranker_model, settings.reranker_cache_dir
+            model_name=settings.reranker_model,
+            base_url=settings.reranker_base_url,
+            api_key=os.environ["OPENAI_API_KEY"],
+            timeout=settings.reranker_timeout,
         ),
         top_n=settings.reranker_top_n,
         max_concurrency=settings.max_query_concurrency,
