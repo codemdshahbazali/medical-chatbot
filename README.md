@@ -1,6 +1,9 @@
 # medical-chatbot
 
 End-to-End Medical Chatbot
+
+For how the system works, with diagrams, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Project Details
 Project details page: **[Project Link](https://www.krishnaik.in/project/end-to-end-medical-chatbot)**
 

@@ -31,6 +31,8 @@ Two flows, both in `agent/`:
 
 `app/main.py` exposes these as `GET /api/injest`, `GET /api/retrieve` and `POST /api/ask`. Request and response models are in `pydantic_models/`; prompts are in `agent/prompts.py`.
 
+`ARCHITECTURE.md` documents this with diagrams; update it when the pipeline, routes or models change.
+
 ### Conventions to preserve
 
 - Pipeline classes receive their dependencies through the constructor; the `get_*` factories wire up real ones. The factories are `lru_cache`d, so anything that rebuilds the indexes must call `cache_clear()` on both, as the ingest endpoint does.
