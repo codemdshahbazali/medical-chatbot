@@ -7,7 +7,10 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
+from langchain_community.retrievers import BM25Retriever
+import pickle
 import hashlib
+import re
 
 # print(f"langchain version: {langchain.__version__}")
 # print(f"lanchain core version: {core_version}")
@@ -24,8 +27,17 @@ import hashlib
 # response = llm.invoke("What is langchain in 2 sentences. Tell me in a fun way")
 # print(response.content)
 
+BM25_PATH = "./bm25_medical_index.pkl"
+COLLECTION_NAME = "medical_knowledge"
+
+
+def medical_tokenizer(text: str):
+    """Preserves exact drug dosages (e.g., 500mg) and hyphenated medical terms."""
+    return re.findall(r'\b\w+(?:-\w+)*\b', text.lower())
 
 # laod data as documents
+
+
 def load_data(dir_path: str) -> list[Document]:
     all_documents = []
     if Path(dir_path).exists():
@@ -45,10 +57,12 @@ def load_data(dir_path: str) -> list[Document]:
 def split_document(documents: list[Document]) -> list[Document]:
     chunks = []
     if documents:
+        # it is suggested to use 1000 as chunk size and 200 as overlap as this is for medical related chatbot
         splitter = RecursiveCharacterTextSplitter(
-            chunk_size=500,
-            chunk_overlap=100,
-            length_function=len
+            chunk_size=1000,
+            chunk_overlap=200,
+            length_function=len,
+            separators=["\n\n", "\n", ". ", " ", ""]
         )
 
         chunks = splitter.split_documents(documents)
@@ -68,6 +82,34 @@ def get_embeddings(model_name: str, base_url: str) -> OpenAIEmbeddings:
     )
 
 
+'''
+Add clean 1-indexed page numbers to metadata for accurate citations
+'''
+
+
+def add_page_numbers(chunks: list[Document]) -> list[Document]:
+    for chunk in chunks:
+        chunk.metadata["page_number"] = chunk.metadata.get("page", 0) + 1
+    return chunks
+
+
+'''
+Building and caching BM25 sparse keyword index...
+'''
+
+
+def create_bm25_index(chunks: list[Document]):
+    bm25_retriever = BM25Retriever.from_documents(
+        chunks,
+        k=10,
+        preprocess_func=medical_tokenizer
+    )
+    with open(BM25_PATH, "wb") as f:
+        pickle.dump(bm25_retriever, f)
+
+    print("BM25 sparse keyword index created")
+
+
 def create_vectorstroe(chunks: list[Document]):
 
     chunk_ids = [
@@ -82,8 +124,8 @@ def create_vectorstroe(chunks: list[Document]):
     embeddings = get_embeddings(
         'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
 
-    vectorstore = Chroma.from_documents(
-        collection_name="my_collection",
+    Chroma.from_documents(
+        collection_name=COLLECTION_NAME,
         documents=chunks,
         embedding=embeddings,
         ids=chunk_ids,
@@ -93,10 +135,11 @@ def create_vectorstroe(chunks: list[Document]):
 
     print("✓ ChromaDB vector store created!")
 
-    return vectorstore
-
 
 if __name__ == "__main__":
     all_documents = load_data("data")
     chunks = split_document(all_documents)
-    vector_store = create_vectorstroe(chunks)
+    chunks = add_page_numbers(chunks)
+    create_vectorstroe(chunks)
+    create_bm25_index(chunks)
+    print("✅ Ingestion complete! Ready for querying.")
