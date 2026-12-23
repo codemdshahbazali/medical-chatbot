@@ -186,6 +186,16 @@ Run ingestion before the first query. Re-ranking uses the hosted `qwen3-reranker
 
 Run the tests with `uv run pytest`.
 
+### Asking questions
+
+`POST /api/ask` with `{"question": "..."}` retrieves context and returns a cited answer plus `source_pages`. Answers are educational only and are not medical advice. From the command line:
+
+```bash
+uv run python -m agent.answer_generation "What are the symptoms of anemia?"
+```
+
+Model settings: `LLM_MODEL` (default `qwen-3.8-27b`), `LLM_BASE_URL`, `LLM_TIMEOUT` and `LLM_MAX_RETRIES`.
+
 ## Query Transformations for RAG
 
 Query transformation can improve retrieval by reformulating a question before searching the knowledge base. Three complementary techniques are:

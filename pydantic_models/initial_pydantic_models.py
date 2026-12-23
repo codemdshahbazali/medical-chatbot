@@ -8,3 +8,14 @@ class MedicalQueryPlan(BaseModel):
     step_back_query: str = Field(
         description="1 broader clinical question to retrieve overarching guidelines, contraindications, or diagnostic criteria."
     )
+
+
+class QuestionRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+
+
+class AnswerResponse(BaseModel):
+    answer: str
+    source_pages: list[int] = Field(
+        description="Pages of the passages given to the model as context."
+    )

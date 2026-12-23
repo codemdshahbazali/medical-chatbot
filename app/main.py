@@ -1,7 +1,13 @@
-from fastapi import FastAPI, Query
+import logging
+
+from fastapi import FastAPI, HTTPException, Query
 
 from agent import ingestion
+from agent.answer_generation import get_answer_generator
 from agent.context_retrieval import get_context_retriever
+from pydantic_models.initial_pydantic_models import AnswerResponse, QuestionRequest
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI()
 
@@ -20,7 +26,9 @@ def inject_data():
     chunks = ingestion.add_page_numbers(chunks)
     ingestion.create_vectorstroe(chunks)
     ingestion.create_bm25_index(chunks)
-    get_context_retriever.cache_clear()  # reload the new index on the next query
+    # Reload the new index on the next request
+    get_context_retriever.cache_clear()
+    get_answer_generator.cache_clear()
     print("✅ Ingestion complete! Ready for querying.")
 
     return {
@@ -35,3 +43,15 @@ def retrieve_chunks(
     top_k: int | None = Query(default=None, ge=1, le=20),
 ):
     return get_context_retriever().retrieve(query, top_n=top_k)
+
+
+# POST keeps medical questions out of URLs and access logs
+@app.post("/api/ask")
+def ask(request: QuestionRequest) -> AnswerResponse:
+    try:
+        return get_answer_generator().answer(request.question)
+    except Exception as error:
+        logger.error("Answering failed (%s)", type(error).__name__)
+        raise HTTPException(
+            status_code=503, detail="The answer service is currently unavailable."
+        ) from error

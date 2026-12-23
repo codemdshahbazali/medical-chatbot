@@ -1,0 +1,81 @@
+"""Generates a cited answer from the retrieved context."""
+
+import sys
+from collections.abc import Callable
+from functools import lru_cache
+
+from langchain_core.documents import Document
+from langchain_core.language_models import BaseChatModel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_openai import ChatOpenAI
+
+from agent.config import GenerationSettings
+from agent.context_retrieval import get_context_retriever
+from agent.prompts import ANSWER_PROMPT
+from pydantic_models.initial_pydantic_models import AnswerResponse
+
+INSUFFICIENT_CONTEXT_MESSAGE = (
+    "The provided medical document does not contain sufficient information "
+    "to answer this question."
+)
+
+
+def format_docs_with_pages(docs: list[Document]) -> str:
+    return "\n\n".join(
+        f"--- [Page {doc.metadata.get('page_number', 'Unknown')}] ---\n"
+        f"{doc.page_content}"
+        for doc in docs
+    )
+
+
+class AnswerGenerator:
+    def __init__(
+        self, retrieve: Callable[[str], list[Document]], llm: BaseChatModel
+    ):
+        self._retrieve = retrieve
+        self._chain = ANSWER_PROMPT | llm | StrOutputParser()
+
+    def answer(self, question: str) -> AnswerResponse:
+        docs = self._retrieve(question)
+        if not docs:
+            # Nothing to ground an answer in, so do not ask the model
+            return AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
+
+        answer = self._chain.invoke(
+            {
+                "context": format_docs_with_pages(docs),
+                "question": question,
+                "insufficient_message": INSUFFICIENT_CONTEXT_MESSAGE,
+            }
+        )
+        pages = {doc.metadata.get("page_number") for doc in docs}
+        return AnswerResponse(
+            answer=answer.strip(),
+            source_pages=sorted(page for page in pages if page is not None),
+        )
+
+
+@lru_cache(maxsize=1)
+def get_answer_generator() -> AnswerGenerator:
+    """Build once per process."""
+    retriever = get_context_retriever()  # also loads .env
+    settings = GenerationSettings()
+    llm = ChatOpenAI(
+        model=settings.model,
+        base_url=settings.base_url,
+        temperature=0,
+        timeout=settings.timeout,
+        max_retries=settings.max_retries,
+    )
+    return AnswerGenerator(retriever.retrieve, llm)
+
+
+if __name__ == "__main__":
+    query = " ".join(sys.argv[1:]) or (
+        "What are the recommended medications and contraindications "
+        "for acute pulmonary embolism?"
+    )
+    response = get_answer_generator().answer(query)
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    print("\n=== FINAL ANSWER ===\n")
+    print(response.answer)
