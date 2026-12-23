@@ -3,9 +3,13 @@ __pycache__/
 *.py[codz]
 *$py.class
 .DS_Store
+.vscode/
 
 # C extensions
 *.so
+
+# faiss_db
+faiss_index/
 
 # Distribution / packaging
 .Python

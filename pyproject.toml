@@ -10,10 +10,16 @@ requires-python = ">=3.12"
 dependencies = [
     "chonkie>=1.7.0",
     "docling>=2.157.0",
+    "faiss-cpu>=1.16.1",
     "fastapi>=0.165.2",
     "langchain>=1.5.2",
+    "langchain-community>=0.4.2",
+    "langchain-google-genai>=4.6.0",
+    "langchain-ollama>=1.2.0",
+    "pinecone>=11.1.0",
     "pypdf2>=3.0.1",
     "python-dotenv>=1.2.4",
+    "sentence-transformers>=6.3.0",
     "uvicorn>=0.58.0",
 ]
 
