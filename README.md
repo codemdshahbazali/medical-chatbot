@@ -170,6 +170,21 @@ Here `query=cancer` is the search text, `&` separates the parameters, and `top_k
 
 For any of these routes, the client sends a request to Uvicorn, FastAPI matches its HTTP method and path to a registered function, validates any parameters, calls the function, and serializes its return value into a response. The endpoint functions are ordinary synchronous Python functions (`def`); FastAPI handles running them when requests arrive. The current application is an API for ingestion and retrieval, not yet a complete chat endpoint.
 
+## Retrieval pipeline
+
+`GET /api/retrieve?query=...&top_k=...` now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_k` is optional (1-20).
+
+Run ingestion before the first query. The re-ranker model is downloaded to `.cache/flashrank` on first use. Settings can be overridden in `.env`:
+
+| Variable | Default |
+| --- | --- |
+| `RAG_RERANKER_MODEL` | `ms-marco-MiniLM-L-12-v2` |
+| `RAG_RERANKER_TOP_N` | `6` |
+| `RAG_RERANKER_CACHE_DIR` | `.cache/flashrank` |
+| `RAG_MAX_QUERY_CONCURRENCY` | `5` |
+
+Run the tests with `uv run pytest`.
+
 ## Query Transformations for RAG
 
 Query transformation can improve retrieval by reformulating a question before searching the knowledge base. Three complementary techniques are:
