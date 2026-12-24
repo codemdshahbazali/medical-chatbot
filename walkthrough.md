@@ -237,7 +237,7 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 {"question": "Which pages discuss asthma?"}
 ```
 
-FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic checks the incoming fields against [the model definitions](pydantic_models/initial_pydantic_models.py) and builds an object. The handler reads `request.question`. Missing, empty or overlong questions produce HTTP 422 before retrieval starts. Length checks allow whitespace-only strings and do not check the topic. The retrieval route has its own `RetrieveRequest` model.
+FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic checks the incoming fields against [the model definitions](pydantic_models/initial_pydantic_models.py) and builds an object. The handler reads `request.question`. Missing, empty or overlong questions produce HTTP 422 before retrieval starts. Length checks apply after surrounding whitespace is stripped, so whitespace-only strings are rejected. They do not check the topic. The retrieval route has its own `RetrieveRequest` model.
 
 `ask()` calls `get_answer_generator().answer(request.question)`. The return annotation `-> AnswerResponse` tells FastAPI the expected response structure. Unhandled exceptions inside the handler's try block become a generic HTTP 503. The retrieval route handles failures the same way; the other routes lack that wrapper.
 
@@ -466,7 +466,6 @@ Choose a small change and predict which code, tests and stored data it touches.
 |---|---|---|
 | Try a different number of passages | Use `top_k` on retrieval first. Change `RAG_RERANKER_TOP_N` for the default. | Compare returned text and pages for the same example question. No rebuild needed. |
 | Improve answer instructions | Edit `ANSWER_PROMPT` in [prompts.py](agent/prompts.py). | Run the answer tests and inspect a controlled live example. A fake model cannot judge the new wording. |
-| Reject whitespace-only questions | Update `QuestionRequest` and separately consider `RetrieveRequest`. | Add FastAPI client tests for spaces, empty strings, valid text and the length boundary. Fake the pipeline for valid requests. |
 | Change splitting or keyword handling | Edit [ingestion.py](agent/ingestion.py). | Start with synthetic pages and assertions on text and metadata. Rebuild affected indexes before evaluating retrieval. |
 | Distinguish PDFs in citations | Trace `source` from metadata through formatting, prompt, response schema and client. | Test two files with the same page number and verify the answer identifies the intended file. |
 
