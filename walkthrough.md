@@ -140,7 +140,7 @@ Prefer this route for the first build. Running `python -m agent.ingestion` direc
 
 ```powershell
 $question = "Which pages discuss asthma?"
-$search = @{ query = $question; top_k = 3 } | ConvertTo-Json
+$search = @{ query = $question; top_n = 3 } | ConvertTo-Json
 $docs = Invoke-RestMethod -Method Post -Uri "$base/api/retrieve" -ContentType "application/json" -Body $search
 $docs | ForEach-Object {
     [PSCustomObject]@{
@@ -227,8 +227,9 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 | Method and path | Handler | Input | Success result |
 |---|---|---|---|
 | `GET /` | `home` | None | Welcome message |
+| `GET /health` | `health` | None | `status` (liveness only) |
 | `POST /api/ingest` | `ingest_data` | Reads local PDFs | `number_of_chunks` and `message` |
-| `POST /api/retrieve` | `retrieve_chunks` | JSON body with `query` of 1–1,000 characters, optional `top_k` of 1–20 | List of documents with text and metadata |
+| `POST /api/retrieve` | `retrieve_chunks` | JSON body with `query` of 1–1,000 characters, optional `top_n` of 1–20 | List of documents with text and metadata |
 | `POST /api/ask` | `ask` | JSON body with `question` of 1–1,000 characters | `answer` and `source_pages` |
 
 **JSON** is a text format for exchanging objects, lists and simple values. This is the complete request body for our example.
@@ -301,7 +302,7 @@ A broader search may find passages about other respiratory topics. [CrossEncoder
 3. The response contains indexes into the submitted list. For `[A, B, C]`, index 2 means C. The code copies C's text and metadata and adds a floating-point `relevance_score`. The provider's result order becomes the final order.
 4. Empty candidates skip the network call. A reranking exception falls back to the first `top_n` candidates in deduplicated search order. Fallback documents can lack a score.
 
-The default final limit is six. The retrieval endpoint passes `top_k` as `top_n` for that call. This changes the requested final count without changing the initial 10 and 6 search sizes. There is no minimum relevance cutoff. A returned passage can still be a poor match.
+The default final limit is six. The retrieval endpoint accepts `top_n` to override it for one call. This changes the requested final count without changing the initial 10 and 6 search sizes. There is no minimum relevance cutoff. A returned passage can still be a poor match.
 
 ## 8. Answer generation
 
@@ -464,7 +465,7 @@ Choose a small change and predict which code, tests and stored data it touches.
 
 | Goal | Where to work | How to verify |
 |---|---|---|
-| Try a different number of passages | Use `top_k` on retrieval first. Change `RAG_RERANKER_TOP_N` for the default. | Compare returned text and pages for the same example question. No rebuild needed. |
+| Try a different number of passages | Use `top_n` on retrieval first. Change `RAG_RERANKER_TOP_N` for the default. | Compare returned text and pages for the same example question. No rebuild needed. |
 | Improve answer instructions | Edit `ANSWER_PROMPT` in [prompts.py](agent/prompts.py). | Run the answer tests and inspect a controlled live example. A fake model cannot judge the new wording. |
 | Change splitting or keyword handling | Edit [ingestion.py](agent/ingestion.py). | Start with synthetic pages and assertions on text and metadata. Rebuild affected indexes before evaluating retrieval. |
 | Distinguish PDFs in citations | Trace `source` from metadata through formatting, prompt, response schema and client. | Test two files with the same page number and verify the answer identifies the intended file. |

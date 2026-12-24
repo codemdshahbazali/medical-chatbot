@@ -148,17 +148,17 @@ Call it only when you intend to run ingestion, for example from `/docs`. It uses
 ```python
 @app.post("/api/retrieve")
 def retrieve_chunks(request: RetrieveRequest):
-	return get_context_retriever().retrieve(request.query, top_n=request.top_k)
+	return get_context_retriever().retrieve(request.query, top_n=request.top_n)
 ```
 
-This route handles `POST /api/retrieve`. FastAPI reads `query` (1-1000 characters) and the optional `top_k` (1-20) from the JSON body, and returns a `422` validation response if either is invalid. Using a body keeps medical questions out of URLs and access logs.
+This route handles `POST /api/retrieve`. FastAPI reads `query` (1-1000 characters) and the optional `top_n` (1-20) from the JSON body, and returns a `422` validation response if either is invalid. Using a body keeps medical questions out of URLs and access logs.
 
 The function returns retrieved document chunks, not a generated medical answer. Retrieval requires access to the hosted models and a populated index; if it fails, the endpoint returns `503`.
 
 After ingestion, open `/docs`, expand `POST /api/retrieve`, select **Try it out**, enter this body, and select **Execute**:
 
 ```json
-{"query": "cancer", "top_k": 3}
+{"query": "cancer", "top_n": 3}
 ```
 
 ### Request flow
@@ -167,7 +167,7 @@ For any of these routes, the client sends a request to Uvicorn, FastAPI matches 
 
 ## Retrieval pipeline
 
-`POST /api/retrieve`, with a JSON body such as `{"query": "cancer", "top_k": 3}`, now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_k` is optional (1-20).
+`POST /api/retrieve`, with a JSON body such as `{"query": "cancer", "top_n": 3}`, now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_n` is optional (1-20).
 
 Run ingestion before the first query. Re-ranking uses the hosted `qwen3-reranker-0.6b` model and authenticates with `OPENAI_API_KEY`. Settings can be overridden in `.env`:
 

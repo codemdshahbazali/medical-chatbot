@@ -10,6 +10,7 @@ from langchain_core.documents import Document
 from langchain_community.retrievers import BM25Retriever
 import pickle
 import hashlib
+import logging
 import os
 import re
 
@@ -18,6 +19,8 @@ from agent.config import PROJECT_ROOT
 DATA_DIR = str(PROJECT_ROOT / "data")
 BM25_PATH = str(PROJECT_ROOT / "bm25_medical_index.pkl")
 COLLECTION_NAME = "medical_knowledge"
+
+logger = logging.getLogger(__name__)
 
 
 def medical_tokenizer(text: str):
@@ -39,10 +42,10 @@ def load_data(dir_path: str) -> list[Document]:
                 doc.metadata["source"] = os.path.relpath(
                     pdf_file, PROJECT_ROOT)
             all_documents.extend(docs)
-            print(f"✅ Loaded {len(docs)} pages")
+            logger.info("Loaded %d pages", len(docs))
 
     else:
-        print(f"No files found at {dir_path}")
+        logger.warning("No files found at %s", dir_path)
 
     return all_documents
 
@@ -60,9 +63,9 @@ def split_document(documents: list[Document]) -> list[Document]:
 
         chunks = splitter.split_documents(documents)
 
-        print(f"✂️ Split into {len(chunks)} chunks\n")
+        logger.info("Split into %d chunks", len(chunks))
     else:
-        print("No document to chunk")
+        logger.warning("No document to chunk")
 
     return chunks
 
@@ -91,16 +94,16 @@ Building and caching BM25 sparse keyword index...
 '''
 
 
-def create_bm25_index(chunks: list[Document], top_k=10):
+def create_bm25_index(chunks: list[Document], top_n=10):
     bm25_retriever = BM25Retriever.from_documents(
         chunks,
-        k=top_k,
+        k=top_n,
         preprocess_func=medical_tokenizer
     )
     with open(BM25_PATH, "wb") as f:
         pickle.dump(bm25_retriever, f)
 
-    print("BM25 sparse keyword index created")
+    logger.info("BM25 sparse keyword index created")
 
 
 def create_vectorstroe(chunks: list[Document]):
@@ -126,13 +129,15 @@ def create_vectorstroe(chunks: list[Document]):
             Path(__file__).resolve().parent.parent / "DB" / "vectordb")
     )
 
-    print("✓ ChromaDB vector store created!")
+    logger.info("ChromaDB vector store created")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(format="%(message)s")
+    logger.setLevel(logging.INFO)
     all_documents = load_data(DATA_DIR)
     chunks = split_document(all_documents)
     chunks = add_page_numbers(chunks)
     create_vectorstroe(chunks)
     create_bm25_index(chunks)
-    print("✅ Ingestion complete! Ready for querying.")
+    logger.info("Ingestion complete")

@@ -11,6 +11,10 @@ from pydantic_models.initial_pydantic_models import (
     RetrieveRequest,
 )
 
+# INFO for this project's loggers only, so libraries stay quiet
+logging.basicConfig(format="%(levelname)s:%(name)s: %(message)s")
+for package in ("agent", "app"):
+    logging.getLogger(package).setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
@@ -23,6 +27,12 @@ def home():
     }
 
 
+# Liveness only: checks neither the indexes nor the paid model endpoint
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.post("/api/ingest")
 def ingest_data():
     all_documents = ingestion.load_data(ingestion.DATA_DIR)
@@ -33,7 +43,7 @@ def ingest_data():
     # Reload the new index on the next request
     get_context_retriever.cache_clear()
     get_answer_generator.cache_clear()
-    print("✅ Ingestion complete! Ready for querying.")
+    logger.info("Ingestion complete")
 
     return {
         "number_of_chunks": len(chunks),
@@ -45,7 +55,7 @@ def ingest_data():
 @app.post("/api/retrieve")
 def retrieve_chunks(request: RetrieveRequest):
     try:
-        return get_context_retriever().retrieve(request.query, top_n=request.top_k)
+        return get_context_retriever().retrieve(request.query, top_n=request.top_n)
     except Exception as error:
         logger.error("Retrieval failed (%s)", type(error).__name__)
         raise HTTPException(

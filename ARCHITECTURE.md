@@ -138,8 +138,9 @@ Transformation and reranking improve results but are optional, so their failures
 | Route | Input | Output | Errors |
 | --- | --- | --- | --- |
 | `GET /` | None | Welcome message | None specific |
+| `GET /health` | None | `status` (liveness only) | None specific |
 | `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
-| `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
+| `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_n` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
 | `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` (list of `{file, page}`) | 422 for invalid input, 503 on failure |
 
 ## Models and configuration
