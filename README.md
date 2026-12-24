@@ -122,7 +122,7 @@ With the server running, visit `http://127.0.0.1:8000/` in a browser to try it.
 ```python
 @app.post("/api/ingest")
 def ingest_data():
-	all_documents = ingestion.load_data("data")
+	all_documents = ingestion.load_data(ingestion.DATA_DIR)
 	chunks = ingestion.split_document(all_documents)
 	ingestion.create_vectorstroe(chunks)
 
@@ -134,7 +134,7 @@ def ingest_data():
 
 This decorator registers `ingest_data()` for `POST /api/ingest`. When called, the function:
 
-1. Loads PDF files directly inside the `data` directory as documents. The relative path is resolved from the directory where you start the server, so run it from the project root.
+1. Loads PDF files directly inside the `data` directory as documents. The directory is resolved from the project root, regardless of where you start the server.
 2. Splits the documents into overlapping text chunks, which are smaller pieces suitable for search.
 3. Calls `create_vectorstroe` (the function's current spelling) to generate embeddings and store the chunks in the persistent Chroma collection under `DB/vectordb`. An embedding is a numerical representation of text used for similarity search.
 4. Returns a JSON object containing the number of chunks and a message. For example, a successful run that produces 12 chunks returns `{"number_of_chunks": 12, "message": "12 chunks ingested successfully."}`.

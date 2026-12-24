@@ -10,9 +10,13 @@ from langchain_core.documents import Document
 from langchain_community.retrievers import BM25Retriever
 import pickle
 import hashlib
+import os
 import re
 
-BM25_PATH = "./bm25_medical_index.pkl"
+from agent.config import PROJECT_ROOT
+
+DATA_DIR = str(PROJECT_ROOT / "data")
+BM25_PATH = str(PROJECT_ROOT / "bm25_medical_index.pkl")
 COLLECTION_NAME = "medical_knowledge"
 
 
@@ -30,6 +34,10 @@ def load_data(dir_path: str) -> list[Document]:
         for pdf_file in pdf_files:
             loader = PyPDFLoader(str(pdf_file))
             docs = loader.load()
+            # Relative source keeps chunk IDs stable and server paths out of responses
+            for doc in docs:
+                doc.metadata["source"] = os.path.relpath(
+                    pdf_file, PROJECT_ROOT)
             all_documents.extend(docs)
             print(f"✅ Loaded {len(docs)} pages")
 
@@ -122,7 +130,7 @@ def create_vectorstroe(chunks: list[Document]):
 
 
 if __name__ == "__main__":
-    all_documents = load_data("data")
+    all_documents = load_data(DATA_DIR)
     chunks = split_document(all_documents)
     chunks = add_page_numbers(chunks)
     create_vectorstroe(chunks)

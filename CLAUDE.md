@@ -50,8 +50,8 @@ All models are served from an OpenAI-compatible endpoint, `https://api.siemens.c
 
 ## Gotchas
 
-- `data/` and `bm25_medical_index.pkl` are resolved against the current working directory, while `DB/vectordb` is resolved against the project root.
-- `BM25_PATH` and `COLLECTION_NAME` are defined separately in both `ingestion.py` and `retrieval.py`; change them together.
+- `data/`, `bm25_medical_index.pkl` and `DB/vectordb` are resolved against the project root; chunk `source` metadata stays relative to it.
+- `COLLECTION_NAME` is defined separately in both `ingestion.py` and `retrieval.py`; change them together.
 - Re-ingesting upserts into the existing Chroma collection and does not delete old chunks. After changing documents or chunking, remove `DB/vectordb/` first.
 - The misspelling `create_vectorstroe` is the current name.
 - The BM25 pickle references `medical_tokenizer` in `agent.ingestion`, so moving or renaming it requires re-ingesting.

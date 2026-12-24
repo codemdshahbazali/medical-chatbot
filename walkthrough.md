@@ -165,7 +165,7 @@ Read [agent/ingestion.py](agent/ingestion.py) alongside `ingest_data()` in [app/
 
 ### Step 1. Extract pages
 
-`load_data("data")` uses `Path.glob("*.pdf")` in that directory only. `PyPDFLoader` loads each PDF as page-level LangChain `Document` objects. A document here is a Python object with text in `page_content` and descriptive fields in `metadata`. Its meaning changes from a whole page to a passage after splitting.
+`load_data(DATA_DIR)` uses `Path.glob("*.pdf")` in that directory only. `PyPDFLoader` loads each PDF as page-level LangChain `Document` objects. A document here is a Python object with text in `page_content` and descriptive fields in `metadata`. Its meaning changes from a whole page to a passage after splitting.
 
 Here is a fabricated example with only the fields we need.
 
@@ -382,7 +382,7 @@ After a successful API ingestion, `ingest_data()` clears both caches. Clearing o
 
 **Two model choices live in code.** Query transformation uses `qwen-3.6-27b` in [query_transformation.py](agent/query_transformation.py). Embedding uses `qwen3-embedding-8b` in both [ingestion.py](agent/ingestion.py) and [retrieval.py](agent/retrieval.py). Both use the Siemens URL directly. Changing `LLM_BASE_URL` affects only final generation. Check all four stages before testing another provider.
 
-Paths also differ. The PDF folder and BM25 file are relative to the current working directory. Chroma is resolved from the source file location. Always start from the repository root. Keep the duplicate `BM25_PATH` and `COLLECTION_NAME` constants in ingestion and retrieval aligned.
+The PDF folder, BM25 file and Chroma directory are all resolved from the source file location, not the current working directory. Keep the duplicate `COLLECTION_NAME` constants in ingestion and retrieval aligned.
 
 ## 11. Offline lab
 
@@ -438,10 +438,10 @@ Find the earliest stage where the actual result differs from what you expected. 
 | Symptom | What to check first |
 |---|---|
 | `No module named 'agent'` | Run from the root with `uv run --locked python -m pytest -q`. Check that the editor uses the project virtual environment. |
-| Welcome route works but asking fails | The welcome route skips model and index initialization. Check the key, endpoint access, working directory and both generated paths. |
+| Welcome route works but asking fails | The welcome route skips model and index initialization. Check the key, endpoint access and both generated paths. |
 | No chunks or ingestion fails before indexing | Verify top-level PDF files, readable text and the server's current directory. Look for the loaded page and split counts in the server console. |
 | `UnicodeEncodeError` during ingestion | Set `$env:PYTHONUTF8 = "1"` in the server terminal before starting Python again. |
-| Missing BM25 file or `Can't get attribute 'medical_tokenizer'` | Confirm the working directory. Rebuild the local index through the API so pickle can import the tokenizer. |
+| Missing BM25 file or `Can't get attribute 'medical_tokenizer'` | Confirm the file exists in the project root. Rebuild the local index through the API so pickle can import the tokenizer. |
 | HTTP 422 | Check method, field name, length and range. Use `question` in POST JSON and `query` in the GET URL. |
 | HTTP 503 from asking | Check the exception type in the server log. Try retrieval with a synthetic query. If it works, inspect answer model access and settings next. |
 | Search succeeds despite a warning | Transformation failure uses one original query. Reranking failure uses search order. A hybrid search failure itself has no equivalent fallback. |

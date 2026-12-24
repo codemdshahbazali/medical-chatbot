@@ -25,7 +25,7 @@ def home():
 
 @app.post("/api/ingest")
 def ingest_data():
-    all_documents = ingestion.load_data("data")
+    all_documents = ingestion.load_data(ingestion.DATA_DIR)
     chunks = ingestion.split_document(all_documents)
     chunks = ingestion.add_page_numbers(chunks)
     ingestion.create_vectorstroe(chunks)

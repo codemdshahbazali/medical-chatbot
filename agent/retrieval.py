@@ -2,10 +2,9 @@ from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
 from langchain_core.vectorstores import VectorStoreRetriever
 from pathlib import Path
-from agent.ingestion import get_embeddings
+from agent.ingestion import BM25_PATH, get_embeddings
 import pickle
 
-BM25_PATH = "./bm25_medical_index.pkl"
 COLLECTION_NAME = "medical_knowledge"
 
 

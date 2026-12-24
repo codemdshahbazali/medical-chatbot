@@ -184,7 +184,6 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 - Re-ingesting does not delete old chunks from Chroma. After changing documents or chunking, delete `DB/vectordb/` first.
 - Ingestion clears the cache only in the process that handled the request. Other server processes keep the old index until restarted.
-- `data/` and the BM25 file are found relative to the working directory, so commands must run from the project root.
 
 ## Not yet built
 
