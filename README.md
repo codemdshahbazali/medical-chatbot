@@ -153,7 +153,7 @@ def retrieve_chunks(request: RetrieveRequest):
 
 This route handles `POST /api/retrieve`. FastAPI reads `query` (1-1000 characters) and the optional `top_k` (1-20) from the JSON body, and returns a `422` validation response if either is invalid. Using a body keeps medical questions out of URLs and access logs.
 
-The function returns retrieved document chunks, not a generated medical answer. Retrieval requires access to the hosted models and a populated index; errors are not handled explicitly by this endpoint.
+The function returns retrieved document chunks, not a generated medical answer. Retrieval requires access to the hosted models and a populated index; if it fails, the endpoint returns `503`.
 
 After ingestion, open `/docs`, expand `POST /api/retrieve`, select **Try it out**, enter this body, and select **Execute**:
 

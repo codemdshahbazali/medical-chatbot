@@ -116,7 +116,7 @@ sequenceDiagram
     API-->>User: JSON response
 ```
 
-Transformation and reranking improve results but are optional, so their failures are tolerated. Embedding, search and answer generation are required: if one fails, `/api/ask` returns 503.
+Transformation and reranking improve results but are optional, so their failures are tolerated. Embedding, search and answer generation are required: if one fails, `/api/ask` returns 503, as does `/api/retrieve` for embedding and search.
 
 ## Components
 
@@ -139,7 +139,7 @@ Transformation and reranking improve results but are optional, so their failures
 | --- | --- | --- | --- |
 | `GET /` | None | Welcome message | None specific |
 | `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
-| `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 500 on failure |
+| `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
 | `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` | 422 for invalid input, 503 on failure |
 
 ## Models and configuration

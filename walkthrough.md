@@ -239,7 +239,7 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 
 FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic checks the incoming fields against [the model definitions](pydantic_models/initial_pydantic_models.py) and builds an object. The handler reads `request.question`. Missing, empty or overlong questions produce HTTP 422 before retrieval starts. Length checks allow whitespace-only strings and do not check the topic. The retrieval route has its own `RetrieveRequest` model.
 
-`ask()` calls `get_answer_generator().answer(request.question)`. The return annotation `-> AnswerResponse` tells FastAPI the expected response structure. Unhandled exceptions inside the handler's try block become a generic HTTP 503. The other routes lack that wrapper.
+`ask()` calls `get_answer_generator().answer(request.question)`. The return annotation `-> AnswerResponse` tells FastAPI the expected response structure. Unhandled exceptions inside the handler's try block become a generic HTTP 503. The retrieval route handles failures the same way; the other routes lack that wrapper.
 
 **Privacy boundary.** POST keeps the question out of the URL. GET retrieval puts it in the URL, where it may appear in access logs. The pipeline's explicit error logs record exception types. This does not guarantee privacy across clients, proxies or hosted services. Keep the development server local.
 

@@ -44,7 +44,13 @@ def ingest_data():
 # POST keeps medical questions out of URLs and access logs
 @app.post("/api/retrieve")
 def retrieve_chunks(request: RetrieveRequest):
-    return get_context_retriever().retrieve(request.query, top_n=request.top_k)
+    try:
+        return get_context_retriever().retrieve(request.query, top_n=request.top_k)
+    except Exception as error:
+        logger.error("Retrieval failed (%s)", type(error).__name__)
+        raise HTTPException(
+            status_code=503, detail="The retrieval service is currently unavailable."
+        ) from error
 
 
 @app.post("/api/ask")
