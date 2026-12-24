@@ -24,7 +24,7 @@ def open_vector_store() -> Chroma:
     return vectorstore
 
 
-def get_vector_retriever(vectorstore: Chroma, k: int = 6) -> VectorStoreRetriever:
+def get_vector_retriever(vectorstore: Chroma, k: int = 10) -> VectorStoreRetriever:
     return vectorstore.as_retriever(search_kwargs={"k": k})
 
 

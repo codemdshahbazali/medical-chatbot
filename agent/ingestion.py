@@ -12,21 +12,6 @@ import pickle
 import hashlib
 import re
 
-# print(f"langchain version: {langchain.__version__}")
-# print(f"lanchain core version: {core_version}")
-
-# if os.getenv('GROQ_API_KEY'):
-#     print("GROQ_API_KEYs Key found")
-
-# llm = ChatOpenAI(
-#     base_url='https://api.siemens.com/llm/v1',
-#     model='qwen-3.6-27b',
-#     temperature=0
-# )
-
-# response = llm.invoke("What is langchain in 2 sentences. Tell me in a fun way")
-# print(response.content)
-
 BM25_PATH = "./bm25_medical_index.pkl"
 COLLECTION_NAME = "medical_knowledge"
 
@@ -98,10 +83,10 @@ Building and caching BM25 sparse keyword index...
 '''
 
 
-def create_bm25_index(chunks: list[Document]):
+def create_bm25_index(chunks: list[Document], top_k=10):
     bm25_retriever = BM25Retriever.from_documents(
         chunks,
-        k=10,
+        k=top_k,
         preprocess_func=medical_tokenizer
     )
     with open(BM25_PATH, "wb") as f:
