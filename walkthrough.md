@@ -127,12 +127,12 @@ Check that [data/Medical_book.pdf](data/Medical_book.pdf) and any other top-leve
 In the second window, with `$base` set as above, run once.
 
 ```powershell
-Invoke-RestMethod "$base/api/injest"
+Invoke-RestMethod -Method Post "$base/api/ingest"
 Test-Path .\bm25_medical_index.pkl
 Test-Path .\DB\vectordb
 ```
 
-The spelling **`injest`** is the registered route. It changes disk state despite using GET. It may take time and incur embedding charges. Wait for a positive `number_of_chunks` and both paths to exist. Those checks confirm output was produced. The next step checks whether search actually works.
+This POST request changes disk state. It may take time and incur embedding charges. Wait for a positive `number_of_chunks` and both paths to exist. Those checks confirm output was produced. The next step checks whether search actually works.
 
 Prefer this route for the first build. Running `python -m agent.ingestion` directly can save a reference to `__main__.medical_tokenizer` in the BM25 file. A different process may then fail to load it. The API imports the function under its reusable module name, `agent.ingestion.medical_tokenizer`.
 
@@ -140,8 +140,8 @@ Prefer this route for the first build. Running `python -m agent.ingestion` direc
 
 ```powershell
 $question = "Which pages discuss asthma?"
-$encoded = [uri]::EscapeDataString($question)
-$docs = Invoke-RestMethod "$base/api/retrieve?query=$encoded&top_k=3"
+$search = @{ query = $question; top_k = 3 } | ConvertTo-Json
+$docs = Invoke-RestMethod -Method Post -Uri "$base/api/retrieve" -ContentType "application/json" -Body $search
 $docs | ForEach-Object {
     [PSCustomObject]@{
         Page = $_.metadata.page_number
@@ -161,7 +161,7 @@ For a terminal-only question after indexing, run `uv run --locked python -m agen
 
 ## 5. Ingestion
 
-Read [agent/ingestion.py](agent/ingestion.py) alongside `inject_data()` in [app/main.py](app/main.py). An **index** is a precomputed structure that makes later searches cheaper. Building two indexes from the same chunks lets both searches refer to the same evidence.
+Read [agent/ingestion.py](agent/ingestion.py) alongside `ingest_data()` in [app/main.py](app/main.py). An **index** is a precomputed structure that makes later searches cheaper. Building two indexes from the same chunks lets both searches refer to the same evidence.
 
 ### Step 1. Extract pages
 
@@ -227,8 +227,8 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 | Method and path | Handler | Input | Success result |
 |---|---|---|---|
 | `GET /` | `home` | None | Welcome message |
-| `GET /api/injest` | `inject_data` | Reads local PDFs | `number_of_chunks` and `message` |
-| `GET /api/retrieve` | `retrieve_chunks` | URL parameter `query` of 1–1,000 characters, optional `top_k` of 1–20 | List of documents with text and metadata |
+| `POST /api/ingest` | `ingest_data` | Reads local PDFs | `number_of_chunks` and `message` |
+| `POST /api/retrieve` | `retrieve_chunks` | JSON body with `query` of 1–1,000 characters, optional `top_k` of 1–20 | List of documents with text and metadata |
 | `POST /api/ask` | `ask` | JSON body with `question` of 1–1,000 characters | `answer` and `source_pages` |
 
 **JSON** is a text format for exchanging objects, lists and simple values. This is the complete request body for our example.
@@ -237,7 +237,7 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 {"question": "Which pages discuss asthma?"}
 ```
 
-FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic checks the incoming fields against [the model definitions](pydantic_models/initial_pydantic_models.py) and builds an object. The handler reads `request.question`. Missing, empty or overlong questions produce HTTP 422 before retrieval starts. Length checks allow whitespace-only strings and do not check the topic. The GET route has its own `Query` constraints.
+FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic checks the incoming fields against [the model definitions](pydantic_models/initial_pydantic_models.py) and builds an object. The handler reads `request.question`. Missing, empty or overlong questions produce HTTP 422 before retrieval starts. Length checks allow whitespace-only strings and do not check the topic. The retrieval route has its own `RetrieveRequest` model.
 
 `ask()` calls `get_answer_generator().answer(request.question)`. The return annotation `-> AnswerResponse` tells FastAPI the expected response structure. Unhandled exceptions inside the handler's try block become a generic HTTP 503. The other routes lack that wrapper.
 
@@ -361,7 +361,7 @@ A **factory** is a function that assembles objects. A class's `__init__` stores 
 
 Both factories use `@lru_cache(maxsize=1)`. With no arguments there is one reusable result per factory per Python process. Construction happens on first use. The cached objects hold the indexes, clients and settings. Questions and answers are not cached by these decorators.
 
-After a successful API ingestion, `inject_data()` clears both caches. Clearing only the retriever cache would leave the existing answer generator holding the old bound method. The next request rebuilds what it needs. Separate worker processes have separate caches, so restart all workers after an external rebuild or settings change.
+After a successful API ingestion, `ingest_data()` clears both caches. Clearing only the retriever cache would leave the existing answer generator holding the old bound method. The next request rebuilds what it needs. Separate worker processes have separate caches, so restart all workers after an external rebuild or settings change.
 
 ## 10. Configuration
 
@@ -466,7 +466,7 @@ Choose a small change and predict which code, tests and stored data it touches.
 |---|---|---|
 | Try a different number of passages | Use `top_k` on retrieval first. Change `RAG_RERANKER_TOP_N` for the default. | Compare returned text and pages for the same example question. No rebuild needed. |
 | Improve answer instructions | Edit `ANSWER_PROMPT` in [prompts.py](agent/prompts.py). | Run the answer tests and inspect a controlled live example. A fake model cannot judge the new wording. |
-| Reject whitespace-only questions | Update `QuestionRequest` and separately consider the GET query constraints. | Add FastAPI client tests for spaces, empty strings, valid text and the length boundary. Fake the pipeline for valid requests. |
+| Reject whitespace-only questions | Update `QuestionRequest` and separately consider `RetrieveRequest`. | Add FastAPI client tests for spaces, empty strings, valid text and the length boundary. Fake the pipeline for valid requests. |
 | Change splitting or keyword handling | Edit [ingestion.py](agent/ingestion.py). | Start with synthetic pages and assertions on text and metadata. Rebuild affected indexes before evaluating retrieval. |
 | Distinguish PDFs in citations | Trace `source` from metadata through formatting, prompt, response schema and client. | Test two files with the same page number and verify the answer identifies the intended file. |
 

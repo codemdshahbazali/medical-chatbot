@@ -29,7 +29,7 @@ Two flows, both in `agent/`:
 - **Ingestion** (`ingestion.py`): PDFs in `data/` → 1000/200-character chunks → 1-indexed `page_number` metadata (the source of citations) → Chroma in `DB/vectordb/` and a pickled BM25 retriever in `bm25_medical_index.pkl`. Both outputs are gitignored.
 - **Answering**: `AnswerGenerator` (`answer_generation.py`) calls `ContextRetriever` (`context_retrieval.py`), which runs query transformation (LLM, structured `MedicalQueryPlan`) → hybrid search per query (BM25 0.4, vector 0.6) → dedup by chunk text → rerank against the **original** question. `ANSWER_PROMPT` then produces a cited answer.
 
-`app/main.py` exposes these as `GET /api/injest`, `GET /api/retrieve` and `POST /api/ask`. Request and response models are in `pydantic_models/`; prompts are in `agent/prompts.py`.
+`app/main.py` exposes these as `POST /api/ingest`, `POST /api/retrieve` and `POST /api/ask`. Request and response models are in `pydantic_models/`; prompts are in `agent/prompts.py`.
 
 `ARCHITECTURE.md` documents this with diagrams; update it when the pipeline, routes or models change.
 
@@ -37,7 +37,7 @@ Two flows, both in `agent/`:
 
 - Pipeline classes receive their dependencies through the constructor; the `get_*` factories wire up real ones. The factories are `lru_cache`d, so anything that rebuilds the indexes must call `cache_clear()` on both, as the ingest endpoint does.
 - Query transformation and reranking degrade gracefully: on failure they fall back to the original question or to search order.
-- Questions and document text are never logged, only exception type names. `/api/ask` is a POST so that questions stay out of access logs.
+- Questions and document text are never logged, only exception type names. `/api/ask` and `/api/retrieve` are POST so that questions stay out of access logs.
 - With no retrieved documents, the LLM is not called and `INSUFFICIENT_CONTEXT_MESSAGE` is returned.
 
 ### Models and configuration
@@ -53,7 +53,7 @@ All models are served from an OpenAI-compatible endpoint, `https://api.siemens.c
 - `data/` and `bm25_medical_index.pkl` are resolved against the current working directory, while `DB/vectordb` is resolved against the project root.
 - `BM25_PATH` and `COLLECTION_NAME` are defined separately in both `ingestion.py` and `retrieval.py`; change them together.
 - Re-ingesting upserts into the existing Chroma collection and does not delete old chunks. After changing documents or chunking, remove `DB/vectordb/` first.
-- The misspellings `/api/injest` and `create_vectorstroe` are the current names.
+- The misspelling `create_vectorstroe` is the current name.
 - The BM25 pickle references `medical_tokenizer` in `agent.ingestion`, so moving or renaming it requires re-ingesting.
 
 ## What is not application code

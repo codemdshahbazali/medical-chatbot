@@ -80,7 +80,7 @@ The application will be available at `http://127.0.0.1:8000`, with interactive A
 
 An **API** is a way for programs to communicate. A client, such as a browser or another application, sends an HTTP request to a server. The server processes it and sends an HTTP response containing a status code and, often, data in JSON format. JSON represents data using structures such as objects, arrays, strings, and numbers.
 
-FastAPI is a Python framework for building these APIs. You create a FastAPI application, register Python functions for specific HTTP methods and paths, and run it using a server such as Uvicorn. A registered method and path, such as `GET /api/retrieve`, is called an **endpoint** or **route**. `GET` usually requests data; other HTTP methods include `POST`, `PUT`, and `DELETE`.
+FastAPI is a Python framework for building these APIs. You create a FastAPI application, register Python functions for specific HTTP methods and paths, and run it using a server such as Uvicorn. A registered method and path, such as `POST /api/retrieve`, is called an **endpoint** or **route**. `GET` usually requests data; other HTTP methods include `POST`, `PUT`, and `DELETE`.
 
 FastAPI uses Python type hints to read and validate request data. It also generates interactive documentation automatically: open `http://127.0.0.1:8000/docs` while the server is running to see the routes, enter parameters, and try requests. The alternative documentation is at `http://127.0.0.1:8000/redoc`.
 
@@ -120,54 +120,46 @@ With the server running, visit `http://127.0.0.1:8000/` in a browser to try it.
 ### The ingestion endpoint
 
 ```python
-@app.get("/api/injest")
-def inject_data():
+@app.post("/api/ingest")
+def ingest_data():
 	all_documents = ingestion.load_data("data")
 	chunks = ingestion.split_document(all_documents)
 	ingestion.create_vectorstroe(chunks)
 
 	return {
 		"number_of_chunks": len(chunks),
-		"message": f"{len(chunks)} chunks injested successfully."
+		"message": f"{len(chunks)} chunks ingested successfully."
 	}
 ```
 
-This decorator registers `inject_data()` for `GET /api/injest`. The path is spelled `injest` in the current code; clients must use that exact spelling. When called, the function:
+This decorator registers `ingest_data()` for `POST /api/ingest`. When called, the function:
 
 1. Loads PDF files directly inside the `data` directory as documents. The relative path is resolved from the directory where you start the server, so run it from the project root.
 2. Splits the documents into overlapping text chunks, which are smaller pieces suitable for search.
 3. Calls `create_vectorstroe` (the function's current spelling) to generate embeddings and store the chunks in the persistent Chroma collection under `DB/vectordb`. An embedding is a numerical representation of text used for similarity search.
-4. Returns a JSON object containing the number of chunks and a message. For example, a successful run that produces 12 chunks returns `{"number_of_chunks": 12, "message": "12 chunks injested successfully."}`.
+4. Returns a JSON object containing the number of chunks and a message. For example, a successful run that produces 12 chunks returns `{"number_of_chunks": 12, "message": "12 chunks ingested successfully."}`.
 
 Before calling it, put approved, non-sensitive PDFs in `data/` and configure access to the embedding service in `agent/ingestion.py`. The current implementation points to `https://api.siemens.com/llm/v1` and uses the `qwen3-embedding-8b` model. It loads environment variables from `.env`; configure the credentials expected by the OpenAI-compatible client, typically `OPENAI_API_KEY`, and ensure the service and model are accessible to you. Do not commit credentials. Calls may incur service charges. Missing PDFs, credentials, or service access can prevent successful ingestion.
 
-Try `http://127.0.0.1:8000/api/injest` only when you intend to run ingestion. Although the code uses `GET`, this endpoint writes to the vector store and may call a paid service; opening or refreshing the URL runs it again. In a production API, a state-changing operation like this would normally use `POST` instead.
+Call it only when you intend to run ingestion, for example from `/docs`. It uses `POST` because it writes to the vector store and may call a paid service. It has no authentication yet.
 
 ### The retrieval endpoint
 
 ```python
-@app.get("/api/retrieve")
-def retrieve_chunks(query: str, top_k: int):
-	vector_store = ingestion.open_vector_store()
-	results = vector_store.similarity_search(
-		query=query,
-		k=top_k
-	)
-
-	return results
+@app.post("/api/retrieve")
+def retrieve_chunks(request: RetrieveRequest):
+	return get_context_retriever().retrieve(request.query, top_n=request.top_k)
 ```
 
-This route handles `GET /api/retrieve`. Because `query` and `top_k` are function parameters that are not part of the path, FastAPI treats them as **query parameters**, supplied after `?` in the URL. The `str` and `int` type hints tell FastAPI to expect text and an integer; because neither parameter has a default value, both are required. FastAPI converts a valid `top_k` to an integer and returns a `422` validation response if a required parameter is missing or `top_k` is not an integer. The current code does not explicitly require `top_k` to be positive.
+This route handles `POST /api/retrieve`. FastAPI reads `query` (1-1000 characters) and the optional `top_k` (1-20) from the JSON body, and returns a `422` validation response if either is invalid. Using a body keeps medical questions out of URLs and access logs.
 
-The function opens the existing Chroma collection, uses the configured embedding service to represent the query, and requests up to `top_k` similar document chunks. It returns the search results, which FastAPI serializes as JSON. These are retrieved chunks, not a generated medical answer. Retrieval requires access to the same embedding service and a populated collection for meaningful results; errors from the service or vector store are not handled explicitly by this endpoint.
+The function returns retrieved document chunks, not a generated medical answer. Retrieval requires access to the hosted models and a populated index; errors are not handled explicitly by this endpoint.
 
-After ingestion, try the following in a browser or in `/docs`:
+After ingestion, open `/docs`, expand `POST /api/retrieve`, select **Try it out**, enter this body, and select **Execute**:
 
-```text
-http://127.0.0.1:8000/api/retrieve?query=cancer&top_k=3
+```json
+{"query": "cancer", "top_k": 3}
 ```
-
-Here `query=cancer` is the search text, `&` separates the parameters, and `top_k=3` requests up to three results. In `/docs`, expand `GET /api/retrieve`, select **Try it out**, enter both values, and select **Execute** to see the response and status code.
 
 ### Request flow
 
@@ -175,7 +167,7 @@ For any of these routes, the client sends a request to Uvicorn, FastAPI matches 
 
 ## Retrieval pipeline
 
-`GET /api/retrieve?query=...&top_k=...` now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_k` is optional (1-20).
+`POST /api/retrieve`, with a JSON body such as `{"query": "cancer", "top_k": 3}`, now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_k` is optional (1-20).
 
 Run ingestion before the first query. Re-ranking uses the hosted `qwen3-reranker-0.6b` model and authenticates with `OPENAI_API_KEY`. Settings can be overridden in `.env`:
 

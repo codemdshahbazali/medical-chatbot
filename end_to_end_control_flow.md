@@ -47,7 +47,7 @@ flowchart TD
 
 ## Where the Indexes Come From
 
-Before answering questions, the app needs indexes built from the PDFs. `GET /api/injest` loads PDFs in `data/`, splits each page into overlapping chunks, adds a one-based `page_number`, builds the Chroma vector index and saves the BM25 index. After that, it clears both cached factories so the next request rebuilds them using the new indexes. The implementation is in [agent/ingestion.py](agent/ingestion.py) and the route is in [app/main.py](app/main.py).
+Before answering questions, the app needs indexes built from the PDFs. `POST /api/ingest` loads PDFs in `data/`, splits each page into overlapping chunks, adds a one-based `page_number`, builds the Chroma vector index and saves the BM25 index. After that, it clears both cached factories so the next request rebuilds them using the new indexes. The implementation is in [agent/ingestion.py](agent/ingestion.py) and the route is in [app/main.py](app/main.py).
 
 When the context retriever is first built, it opens Chroma and loads the BM25 pickle. Those indexes are local; query transformation, embedding, reranking, and answer generation use hosted models. So questions and retrieved passages are sent to the configured endpoint. The tests use fake models and retrievers to check the fallback and no-context behavior offline; see [tests/test_context_retrieval.py](tests/test_context_retrieval.py) and [tests/test_answer_generation.py](tests/test_answer_generation.py).
 

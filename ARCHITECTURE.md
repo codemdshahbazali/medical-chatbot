@@ -28,7 +28,7 @@ flowchart LR
     client --> api
     cli --> ingest
     cli --> answer
-    api -->|"/api/injest"| ingest
+    api -->|"/api/ingest"| ingest
     api -->|"/api/retrieve"| retrieve
     api -->|"/api/ask"| answer
     answer --> retrieve
@@ -48,7 +48,7 @@ Solid arrows stay on the local machine once a request arrives. Dotted arrows are
 
 ## Ingestion flow
 
-Ingestion must run once before the first question. Start it with `GET /api/injest` (the route's current spelling) or `uv run python -m agent.ingestion`.
+Ingestion must run once before the first question. Start it with `POST /api/ingest` or `uv run python -m agent.ingestion`.
 
 ```mermaid
 flowchart TD
@@ -68,7 +68,7 @@ flowchart TD
 
 ## Question flow
 
-`POST /api/ask` runs the full pipeline. `GET /api/retrieve` runs only the retrieval part and returns the passages.
+`POST /api/ask` runs the full pipeline. `POST /api/retrieve` runs only the retrieval part and returns the passages.
 
 ```mermaid
 sequenceDiagram
@@ -131,15 +131,15 @@ Transformation and reranking improve results but are optional, so their failures
 | [agent/answer_generation.py](agent/answer_generation.py) | Turns retrieved chunks into a cited answer | `AnswerGenerator`, `get_answer_generator` |
 | [agent/prompts.py](agent/prompts.py) | Prompts for transformation and answering | `QUERY_TRANSFORM_PROMPT`, `ANSWER_PROMPT` |
 | [agent/config.py](agent/config.py) | Settings from the environment or `.env` | `RetrievalSettings`, `GenerationSettings` |
-| [pydantic_models/](pydantic_models/initial_pydantic_models.py) | Request, response and query plan models | `QuestionRequest`, `AnswerResponse`, `MedicalQueryPlan` |
+| [pydantic_models/](pydantic_models/initial_pydantic_models.py) | Request, response and query plan models | `QuestionRequest`, `RetrieveRequest`, `AnswerResponse`, `MedicalQueryPlan` |
 
 ## API
 
 | Route | Input | Output | Errors |
 | --- | --- | --- | --- |
 | `GET /` | None | Welcome message | None specific |
-| `GET /api/injest` | None | `number_of_chunks`, `message` | 500 on any failure |
-| `GET /api/retrieve` | `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 500 on failure |
+| `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
+| `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 500 on failure |
 | `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` | 422 for invalid input, 503 on failure |
 
 ## Models and configuration
@@ -163,15 +163,13 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 - **Graceful fallback.** A failed optional step lowers quality instead of failing the request.
 - **Grounded answers.** The prompt limits the model to the retrieved context and requires page citations. With no context, the model is not called at all.
 - **Dependencies passed through constructors.** Tests can replace any stage with a fake and run offline. The `get_*` factories build the real objects once per process and cache them.
-- **Private by default.** The application's own logs record exception types, never questions or document text. `/api/ask` is a POST so that questions stay out of URLs and access logs.
+- **Private by default.** The application's own logs record exception types, never questions or document text. `/api/ask` and `/api/retrieve` are POST so that questions stay out of URLs and access logs.
 
 ## Limitations
 
 **Security and privacy**
 
 - No route has authentication, including ingestion, which calls paid models.
-- `GET /api/injest` changes stored data, although GET requests are expected to be read-only.
-- `/api/retrieve` puts the question in the URL, so it can appear in access logs.
 - Questions and passages are sent to the hosted endpoint.
 - The BM25 index is a Python pickle, and loading one can run code. Only load a file this project created.
 
