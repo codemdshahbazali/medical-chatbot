@@ -32,6 +32,15 @@ def test_returns_answer_with_sorted_unique_source_pages():
     ]
 
 
+def test_returns_no_sources_when_model_reports_insufficient_context():
+    llm = FakeListChatModel(responses=[f'"{INSUFFICIENT_CONTEXT_MESSAGE}"\n'])
+
+    result = AnswerGenerator(lambda q: [doc("a", 4)], llm).answer("question")
+
+    assert result.answer == INSUFFICIENT_CONTEXT_MESSAGE
+    assert result.source_pages == []
+
+
 def test_does_not_call_model_without_context():
     llm = FakeListChatModel(responses=["should not be used"])
 

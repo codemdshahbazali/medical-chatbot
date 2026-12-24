@@ -38,7 +38,7 @@ Two flows, both in `agent/`:
 - Pipeline classes receive their dependencies through the constructor; the `get_*` factories wire up real ones. The factories are `lru_cache`d, so anything that rebuilds the indexes must call `cache_clear()` on both, as the ingest endpoint does.
 - Query transformation and reranking degrade gracefully: on failure they fall back to the original question or to search order.
 - Questions and document text are never logged, only exception type names. `/api/ask` and `/api/retrieve` are POST so that questions stay out of access logs.
-- With no retrieved documents, the LLM is not called and `INSUFFICIENT_CONTEXT_MESSAGE` is returned.
+- With no retrieved documents, the LLM is not called and `INSUFFICIENT_CONTEXT_MESSAGE` is returned. If the model replies with only that message, `source_pages` is empty.
 
 ### Models and configuration
 

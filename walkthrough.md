@@ -338,7 +338,7 @@ Suppose the selected chunks came from pages 9, 4 and 9. An illustrative response
 }
 ```
 
-**Why is page 9 present?** Python collects the supplied file and page pairs into a set, skips documents without a page number and sorts the result. The inline citation comes from the model. The page list comes from the retrieval metadata. The application does not compare the two or verify that a page supports the claim. If the model declines despite receiving passages, the page list can still be populated.
+**Why is page 9 present?** Python collects the supplied file and page pairs into a set, skips documents without a page number and sorts the result. The inline citation comes from the model. The page list comes from the retrieval metadata. The application does not compare the two or verify that a page supports the claim. If the model replies with only the fixed insufficient-information message, the page list is empty. A reworded refusal is not detected, so the list stays populated.
 
 ## 9. Object lifetime
 

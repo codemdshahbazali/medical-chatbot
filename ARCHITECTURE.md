@@ -177,7 +177,7 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 - Answer quality has not been evaluated. The tests check pipeline behaviour using fake models.
 - Grounding and citations rely on the model following the prompt; the code does not verify them.
-- `source_pages` lists every page given to the model, not only those it cited.
+- `source_pages` lists every page given to the model, not only those it cited. It is empty when the whole answer is the insufficient-context message; a reworded refusal is not detected.
 - The answer prompt does not tell the model to describe answers as educational or refer users to a professional.
 
 **Operations**

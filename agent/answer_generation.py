@@ -34,6 +34,12 @@ def format_docs_with_pages(docs: list[Document]) -> str:
     )
 
 
+def is_insufficient(answer: str) -> bool:
+    # Whole-answer match, so partial answers that mention the gap keep their sources
+    decoration = " \n\"'*."
+    return answer.strip(decoration) == INSUFFICIENT_CONTEXT_MESSAGE.strip(decoration)
+
+
 class AnswerGenerator:
     def __init__(
         self, retrieve: Callable[[str], list[Document]], llm: BaseChatModel
@@ -54,6 +60,9 @@ class AnswerGenerator:
                 "insufficient_message": INSUFFICIENT_CONTEXT_MESSAGE,
             }
         )
+        if is_insufficient(answer):
+            return AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
+
         pages = {
             (source_file(doc), doc.metadata["page_number"])
             for doc in docs
