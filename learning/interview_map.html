@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical chatbot map</title>
+<meta name="claude:search" content="A one-page visual map of a medical RAG chatbot for interview revision. It shows ingestion, retrieval and generation as three coloured phases, follows one real question through every step, charts the measured results, and ends with a one-minute answer and self-test cards. Dark plum page with violet, rose and white blocks. Also a RAG cheat sheet or study poster.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--ink:#fff;--soft:#d3c6d9;--panel:#2b1b33;--dusk:#a08bb9;--rose:#ff8fa3;--dark:#1a0f1f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+header>*,section>*{max-width:1160px;margin-inline:auto}
+h1,h2,h3,b.n{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-weight:300;font-size:clamp(32px,5vw,52px)}
+h2{font-weight:500;font-size:clamp(27px,3.4vw,38px)}
+h3{font-weight:600;font-size:19px}
+p{margin:8px 0 0;max-width:68ch}
+.soft{color:var(--soft)}
+.d{--c:var(--dusk)}.r{--c:var(--rose)}.w{--c:#fff}
+/* the map */
+.map{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:34px;margin-top:28px}
+.phase{position:relative;background:var(--c);color:var(--dark);border-radius:10px;padding:20px;display:flex;flex-direction:column}
+.phase h2{font-size:27px;font-weight:600}
+.phase>p{margin:4px 0 14px}
+.phase:not(:last-child)::after{content:"→";position:absolute;right:-29px;top:44%;font-size:24px;color:#fff}
+.box{border:1.5px solid var(--dark);border-radius:6px;padding:7px 10px;text-align:center;font-weight:600}
+.box small{display:block;font-size:13px;font-weight:400}
+.down{text-align:center;line-height:22px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .down{font-size:16px}
+.solid{background:var(--dark);color:#fff}
+.phase>.down,.phase>.two{flex:1 0 auto;align-items:center}
+.phase>.down{display:grid;place-items:center}
+/* phase sections */
+.head{display:grid;grid-template-columns:1fr 1fr;gap:12px 40px;align-items:end;border-top:8px solid var(--c);padding-top:18px}
+.head p{margin:0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:22px;padding:0;list-style:none}
+.steps li{background:var(--panel);border-radius:8px;padding:16px}
+.steps h3{color:var(--c)}
+.steps p{font-size:15px}
+.ex{display:block;margin-top:10px;padding:8px 10px;border-radius:5px;background:var(--bg);font-size:14px;overflow-wrap:anywhere}
+.say{margin:18px auto 0;padding:16px 20px;border-radius:8px;background:var(--c);color:var(--dark);max-width:1160px;font-size:17px}
+/* funnel */
+.funnel{display:grid;grid-template-columns:1.7fr 1fr;gap:28px;align-items:center;margin-top:26px}
+svg{display:block;width:100%;height:auto}
+.funnel dl{margin:0;display:grid;gap:12px}
+.funnel dt{font:300 40px/1 "Inter Tight",Inter,sans-serif}
+.funnel dd{margin:2px 0 0;color:var(--soft)}
+/* bars */
+.bars{margin-top:22px;display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center}
+.bar i{display:block;font-style:normal;font-weight:600;background:var(--dusk);color:var(--dark);border-radius:4px;padding:9px 12px;text-align:right}
+.bar:last-child i{background:var(--rose)}
+ol.pitch{margin:20px auto 0;padding:0;list-style:none;display:grid;gap:10px;font-size:18px}
+ol.pitch li{padding:14px 18px;border-radius:8px;background:var(--c);color:var(--dark)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:20px;align-items:start}
+details{background:var(--panel);border-radius:8px}
+summary{cursor:pointer;padding:14px 16px;min-height:44px;font-weight:600}
+summary:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+details p{margin:0;padding:0 16px 16px;color:var(--soft)}
+@media(max-width:760px){
+ .map,.head,.funnel{grid-template-columns:minmax(0,1fr)}
+ .phase:not(:last-child)::after{content:"↓";right:50%;top:auto;bottom:-34px}
+ .bar{grid-template-columns:minmax(0,1fr);gap:3px}
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>Medical chatbot: prepare, find, answer</h1>
+<p class="soft">Three phases, three colours. Prepare runs once. Find and Answer run for every question.</p>
+<div class="map">
+  <div class="phase d">
+    <h2>Prepare</h2><p>Ingestion, runs once</p>
+    <div class="box">Load<small>PDF, page by page</small></div><div class="down">↓</div>
+    <div class="box">Clean<small>remove page footers</small></div><div class="down">↓</div>
+    <div class="box">Split<small>800-character chunks</small></div><div class="down">↓</div>
+    <div class="box">Embed<small>text to 384 numbers</small></div><div class="down">↓</div>
+    <div class="box solid end">Save in FAISS<small>4,024 chunks</small></div>
+  </div>
+  <div class="phase r">
+    <h2>Find</h2><p>Retrieval, every question</p>
+    <div class="box">Transform the question<small>add medical words</small></div>
+    <div class="two"><div class="down">↙</div><div class="down">↘</div></div>
+    <div class="two"><div class="box">Vector<small>finds meaning</small></div><div class="box">BM25<small>finds exact words</small></div></div>
+    <div class="two"><div class="down">↘</div><div class="down">↙</div></div>
+    <div class="box">Merge with RRF<small>by position, keep 20</small></div><div class="down">↓</div>
+    <div class="box solid end">Rerank<small>read carefully, keep 4</small></div>
+  </div>
+  <div class="phase w">
+    <h2>Answer</h2><p>Generation, every question</p>
+    <div class="box">Score check<small>too low? “I don’t know”</small></div><div class="down">↓</div>
+    <div class="box">Gemini<small>uses only the 4 chunks</small></div><div class="down">↓</div>
+    <div class="box">Citations<small>[1] becomes a real page</small></div><div class="down">↓</div>
+    <div class="box solid end">Answer + pages<small>shown in the chat page</small></div>
+  </div>
+</div>
+</header>
+
+<section class="d">
+<div class="head"><h2>Prepare: turn the book into searchable pieces</h2><p class="soft">Think of making an index for a library. You do it once, then every search is fast.</p></div>
+<ul class="steps">
+<li><h3>Load</h3><p>Read the PDF one page at a time and keep the page number.</p><span class="ex">Why: answers can cite pages</span></li>
+<li><h3>Clean</h3><p>Remove repeated footers and join broken words.</p><span class="ex">“danger-” + “ous” → “dangerous”</span></li>
+<li><h3>Split</h3><p>Cut pages into 800-character chunks that overlap by 120.</p><span class="ex">Why overlap: a sentence at the edge isn’t lost</span></li>
+<li><h3>Embed</h3><p>MiniLM turns each chunk into 384 numbers that hold its meaning.</p><span class="ex">Similar meaning → close numbers</span></li>
+<li><h3>Save</h3><p>FAISS stores the vectors on disk.</p><span class="ex">4,024 chunks, ready to search</span></li>
+</ul>
+<p class="say">“I load, clean and split the book, turn each chunk into a vector, and store them in FAISS.”</p>
+</section>
+
+<section class="r">
+<div class="head"><h2>Find: from 4,024 chunks to the best 4</h2><p class="soft">Think of hiring. Hybrid search shortlists the CVs, and the reranker does the interviews.</p></div>
+<div class="funnel">
+<svg id="dots" viewBox="0 0 920 460" role="img" aria-label="4,024 small dots for all chunks, with 20 shortlisted and 4 chosen"></svg>
+<dl>
+<div><dt>4,024</dt><dd>small dots: every chunk in the book</dd></div>
+<div><dt style="color:var(--rose)">20</dt><dd>rings: shortlisted by hybrid search, about 12 ms</dd></div>
+<div><dt style="color:var(--rose)">4</dt><dd>solid: kept by the reranker. Search now takes about 441 ms</dd></div>
+</dl>
+</div>
+<h3 style="margin-top:30px">Follow one real question: “other name for ALS”</h3>
+<ul class="steps">
+<li><h3>Transform</h3><p>The dictionary knows ALS, so it adds the full name.</p><span class="ex">other name for ALS (amyotrophic lateral sclerosis)</span></li>
+<li><h3>Search twice</h3><p>The right chunk is found by both searches.</p><span class="ex">Vector: 1st<br>BM25: 4th</span></li>
+<li><h3>Merge with RRF</h3><p>Add points for each position.</p><span class="ex">1/61 + 1/64 = 0.032<br>2nd place</span></li>
+<li><h3>Rerank</h3><p>The model reads question and chunk together.</p><span class="ex">3rd of 20, so it is kept</span></li>
+</ul>
+<p class="soft">Without the transform step, this chunk finished 8th after reranking and never reached Gemini.</p>
+<p class="say">“I expand the question, search by meaning and by exact words, merge by rank, then rerank the top 20 and keep 4.”</p>
+</section>
+
+<section class="w">
+<div class="head"><h2>Answer: speak only from the book</h2><p class="soft">Think of an open-book exam. Gemini may use only the 4 chunks, and it must show where each fact came from.</p></div>
+<ul class="steps">
+<li><h3>Rewrite follow-ups</h3><p>Uses chat history. This runs before the search.</p><span class="ex">“How is it treated?” → “How is acne treated?”</span></li>
+<li><h3>Guard 1: score</h3><p>If the best score is below −4, stop without calling Gemini.</p><span class="ex">“Capital of France?” scored −10.6</span></li>
+<li><h3>Guard 2: prompt</h3><p>If the chunks don’t hold the answer, Gemini must say so.</p><span class="ex">“I don’t know based on the medical book.”</span></li>
+<li><h3>Cite</h3><p>Gemini writes [3]. Our code looks up the page.</p><span class="ex">“…Lou Gehrig’s disease [3]” → page 177</span></li>
+</ul>
+<p class="say">“Gemini answers only from the retrieved chunks. Two guards handle ‘I don’t know’, and code maps citations to real pages.”</p>
+</section>
+
+<section class="r">
+<h2>Each search step found more answers</h2>
+<p class="soft">How often the right chunk was in the top 4, on my own 32 test questions.</p>
+<div class="bars">
+<div class="bar"><span>BM25 only</span><i style="width:50%">50%</i></div>
+<div class="bar"><span>Vector only</span><i style="width:62%">62%</i></div>
+<div class="bar"><span>Hybrid</span><i style="width:69%">69%</i></div>
+<div class="bar"><span>Full pipeline</span><i style="width:81%">81%</i></div>
+</div>
+<p>Faithfulness is <b>96%</b>: nearly every claim in the answers was backed by the book, as checked by a second AI model. It is a small test, so say so in the interview.</p>
+</section>
+
+<section>
+<h2>Your one-minute answer</h2>
+<ol class="pitch">
+<li class="w">“I built a medical chatbot that answers from a medical book and cites the pages.”</li>
+<li class="d">“First I prepare the book: clean it, split it into chunks, embed them and store them in FAISS.”</li>
+<li class="r">“For each question I use hybrid search, because medical questions need both meaning and exact drug names. Then a cross-encoder reranks the results.”</li>
+<li class="w">“Gemini answers only from the best 4 chunks, and says ‘I don’t know’ if the answer isn’t there.”</li>
+<li class="r">“I measured it: the right chunk was in the top 4 for 81% of my test questions, up from 62% with vector search alone.”</li>
+</ol>
+</section>
+
+<section>
+<h2>Test yourself</h2>
+<p class="soft">Say your answer aloud, then open the card.</p>
+<div class="cards">
+<details><summary>Why split the book into chunks?</summary><p>The embedding model reads only 256 tokens at a time, and small chunks give Gemini focused text.</p></details>
+<details><summary>Why hybrid and not only vector search?</summary><p>Vector search can miss exact names. For “Antabuse”, vector ranked the right chunk 5th and BM25 ranked it 1st.</p></details>
+<details><summary>Why RRF and not adding the scores?</summary><p>The scores have different scales, such as 0.40 for cosine and 10.3 for BM25. RRF uses only positions.</p></details>
+<details><summary>Why not rerank all the chunks?</summary><p>It takes about 20 ms per chunk, so 4,024 chunks would take over a minute.</p></details>
+<details><summary>Can the reranker fix a bad search?</summary><p>No. If the right chunk isn’t in the 20, the reranker never sees it.</p></details>
+<details><summary>How do you reduce hallucination?</summary><p>A prompt that allows only the sources, two “I don’t know” guards, citations, and a faithfulness test.</p></details>
+<details><summary>What is the main weakness?</summary><p>Some questions still miss the right chunk, the term dictionary is small, and the test set has only 32 questions.</p></details>
+<details><summary>Bi-encoder or cross-encoder?</summary><p>A bi-encoder reads question and chunk separately: fast. A cross-encoder reads them together: slower but more accurate.</p></details>
+</div>
+</section>
+
+<script>
+{
+  // 92 columns x 44 rows, stopping at exactly 4,024 dots
+  let path = "";
+  for (let i = 0; i < 4024; i++) path += `M${(i % 92) * 10 + 5} ${Math.floor(i / 92) * 10 + 15}h.01`;
+  const spots = Array.from({ length: 20 }, (_, i) => [90 + (i % 5) * 185 + (i * 37) % 40, 60 + Math.floor(i / 5) * 105 + (i * 53) % 45]);
+  const kept = new Set([3, 7, 11, 17]);
+  document.getElementById("dots").innerHTML =
+    `<path d="${path}" stroke="#a08bb9" stroke-width="3.4" stroke-linecap="round" opacity=".7"/>` +
+    spots.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${kept.has(i) ? 21 : 13}" fill="${kept.has(i) ? "#ff8fa3" : "#1a0f1f"}" stroke="#ff8fa3" stroke-width="4"/>`).join("");
+}
+</script>
+</body>
+</html>
