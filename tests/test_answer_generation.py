@@ -48,3 +48,32 @@ def test_does_not_call_model_without_context():
 
     assert result.answer == INSUFFICIENT_CONTEXT_MESSAGE
     assert result.source_pages == []
+
+
+def test_streams_passages_then_pieces_then_final_response():
+    llm = FakeListChatModel(responses=[" Fatigue "])
+    generator = AnswerGenerator(lambda q: [doc("a", 4)], llm)
+
+    passages, *pieces, final = generator.stream_answer("question")
+
+    assert [(p.file, p.page, p.text) for p in passages] == [("a.pdf", 4, "a")]
+    assert "".join(pieces) == " Fatigue "
+    assert final.answer == "Fatigue"
+    assert [(s.file, s.page) for s in final.source_pages] == [("a.pdf", 4)]
+
+
+def test_stream_without_context_yields_only_the_fixed_message():
+    llm = FakeListChatModel(responses=["should not be used"])
+
+    [final] = AnswerGenerator(lambda q: [], llm).stream_answer("question")
+
+    assert final.answer == INSUFFICIENT_CONTEXT_MESSAGE
+    assert final.source_pages == []
+
+
+def test_stream_returns_no_sources_for_insufficient_context():
+    llm = FakeListChatModel(responses=[INSUFFICIENT_CONTEXT_MESSAGE])
+
+    *_, final = AnswerGenerator(lambda q: [doc("a", 4)], llm).stream_answer("q")
+
+    assert final.source_pages == []

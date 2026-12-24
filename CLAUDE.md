@@ -10,7 +10,7 @@ Python 3.12, managed with `uv`. Run everything from the project root.
 
 ```bash
 uv sync                                        # install, including pytest
-uv run fastapi dev app/main.py                 # dev server on :8000, docs at /docs
+uv run fastapi dev app/main.py                 # dev server on :8000, chat at /chat, docs at /docs
 uv run python -m agent.ingestion               # build the vector store and BM25 index
 uv run python -m agent.answer_generation "..." # ask a question from the CLI
 uv run pytest                                  # all tests
@@ -29,7 +29,7 @@ Two flows, both in `agent/`:
 - **Ingestion** (`ingestion.py`): PDFs in `data/` → 1000/200-character chunks → 1-indexed `page_number` metadata (the source of citations) → Chroma in `DB/vectordb/` and a pickled BM25 retriever in `bm25_medical_index.pkl`. Both outputs are gitignored.
 - **Answering**: `AnswerGenerator` (`answer_generation.py`) calls `ContextRetriever` (`context_retrieval.py`), which runs query transformation (LLM, structured `MedicalQueryPlan`) → hybrid search per query (BM25 0.4, vector 0.6) → dedup by chunk text → rerank against the **original** question. `ANSWER_PROMPT` then produces a cited answer.
 
-`app/main.py` exposes these as `POST /api/ingest`, `POST /api/retrieve` and `POST /api/ask`. Request and response models are in `pydantic_models/`; prompts are in `agent/prompts.py`.
+`app/main.py` exposes these as `POST /api/ingest`, `POST /api/retrieve`, `POST /api/ask` and `POST /api/ask/stream` (server-sent events). It also serves the chat UI at `GET /chat`, from `templates/` (Jinja2) and `static/` (plain CSS and JS, no build step). Request and response models are in `pydantic_models/`; prompts are in `agent/prompts.py`.
 
 `ARCHITECTURE.md` documents this with diagrams; update it when the pipeline, routes or models change.
 
@@ -37,7 +37,9 @@ Two flows, both in `agent/`:
 
 - Pipeline classes receive their dependencies through the constructor; the `get_*` factories wire up real ones. The factories are `lru_cache`d, so anything that rebuilds the indexes must call `cache_clear()` on both, as the ingest endpoint does.
 - Query transformation and reranking degrade gracefully: on failure they fall back to the original question or to search order.
-- Questions and document text are never logged, only exception type names. `/api/ask` and `/api/retrieve` are POST so that questions stay out of access logs.
+- Questions and document text are never logged, only exception type names. `/api/ask`, `/api/ask/stream` and `/api/retrieve` are POST so that questions stay out of access logs.
+- The UI inserts model and document text as text nodes, never with `innerHTML`. `/chat` has a CSP without inline scripts or styles.
+- A streamed answer that ends without `done` is discarded in the UI, not shown as partial.
 - With no retrieved documents, the LLM is not called and `INSUFFICIENT_CONTEXT_MESSAGE` is returned. If the model replies with only that message, `source_pages` is empty.
 
 ### Models and configuration
@@ -58,10 +60,10 @@ All models are served from an OpenAI-compatible endpoint, `https://api.siemens.c
 
 ## What is not application code
 
-- `services/`, `middleware/`, `DB/Models/`, `DB/dbconfig/`, `static/` and `src/medical_chatbot/` are empty or placeholders; there is no web UI yet.
+- `services/`, `middleware/`, `DB/Models/`, `DB/dbconfig/` and `src/medical_chatbot/` are empty or placeholders.
 - The scripts and notebooks in `data/` are standalone learning examples. Only the PDFs there are ingested.
 - `endToEnd.txt` is a transcript of a course session, not a specification.
 
 ## Project requirements
 
-`README.md` holds the assignment brief (which suggests Flask, Pinecone and Python 3.10) and a FastAPI tutorial. The code has diverged to FastAPI, Chroma and Python 3.12, and some README code samples are older than `app/main.py`; trust the code. Still-open deliverables are a chat interface and Docker / GitHub Actions deployment to AWS ECR and EC2.
+`README.md` holds the assignment brief (which suggests Flask, Pinecone and Python 3.10) and a FastAPI tutorial. The code has diverged to FastAPI, Chroma and Python 3.12, and some README code samples are older than `app/main.py`; trust the code. The still-open deliverable is Docker / GitHub Actions deployment to AWS ECR and EC2.

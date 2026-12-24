@@ -28,6 +28,12 @@ class SourcePage(BaseModel):
     page: int
 
 
+class Passage(BaseModel):
+    file: str
+    page: int | None
+    text: str
+
+
 class AnswerResponse(BaseModel):
     answer: str
     source_pages: list[SourcePage] = Field(

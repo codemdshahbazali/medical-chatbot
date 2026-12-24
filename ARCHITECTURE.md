@@ -10,6 +10,7 @@ It is an educational project, not a medical device. Do not use it for diagnosis 
 
 ```mermaid
 flowchart LR
+    browser["Browser<br/>chat page"]
     client["API client"]
     cli["Command line"]
 
@@ -25,6 +26,7 @@ flowchart LR
 
     hosted["Hosted model endpoint"]
 
+    browser -->|"/chat, /static,<br/>/api/ask/stream, /api/ingest"| api
     client --> api
     cli --> ingest
     cli --> answer
@@ -118,11 +120,45 @@ sequenceDiagram
 
 Transformation and reranking improve results but are optional, so their failures are tolerated. Embedding, search and answer generation are required: if one fails, `/api/ask` returns 503, as does `/api/retrieve` for embedding and search.
 
+## Chat UI
+
+`GET /chat` renders a Jinja2 template from `templates/`. Plain CSS and JavaScript in `static/` do the rest, with no build step or third-party assets. The page asks questions through `POST /api/ask/stream`, which runs the same pipeline as `/api/ask` and sends server-sent events.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant API as FastAPI
+    participant AG as AnswerGenerator
+
+    B->>API: POST /api/ask/stream
+    API-->>B: status
+    API->>AG: stream_answer(question)
+    opt Chunks found
+        AG-->>B: passages
+        loop While the model writes
+            AG-->>B: token
+        end
+    end
+    alt Success
+        AG-->>B: done (answer and source_pages)
+    else A required step fails
+        API-->>B: error
+    end
+```
+
+- The browser reads the stream with `fetch`, because `EventSource` cannot send a POST.
+- `done` carries the authoritative answer and replaces the streamed text. On `error`, or if the stream ends without `done`, the partial answer is discarded because it could be missing a warning.
+- Passages come from the same retrieval as the answer, so viewing them costs nothing extra.
+- Model and document text is inserted as text nodes, never as HTML. A small renderer handles headings, lists, bold and code; tables appear as plain text.
+- `/chat` sends a Content Security Policy that allows only this server's assets and blocks framing.
+- Chat history is kept in `sessionStorage` and the theme choice in `localStorage`.
+
 ## Components
 
 | Module | Responsibility | Main entry points |
 | --- | --- | --- |
 | [app/main.py](app/main.py) | HTTP routes and error responses | `app` |
+| [templates/](templates/chat.html) and [static/](static/js/index.js) | Chat page | `chat.html`, `index.js` |
 | [agent/ingestion.py](agent/ingestion.py) | Loads and chunks PDFs, builds both indexes | `load_data`, `split_document`, `create_vectorstroe`, `create_bm25_index` |
 | [agent/query_transformation.py](agent/query_transformation.py) | Expands a question into several search queries | `transform_query` |
 | [agent/retrieval.py](agent/retrieval.py) | Opens the indexes and combines them into one retriever | `open_vector_store`, `get_hybrid_retriever` |
@@ -131,7 +167,7 @@ Transformation and reranking improve results but are optional, so their failures
 | [agent/answer_generation.py](agent/answer_generation.py) | Turns retrieved chunks into a cited answer | `AnswerGenerator`, `get_answer_generator` |
 | [agent/prompts.py](agent/prompts.py) | Prompts for transformation and answering | `QUERY_TRANSFORM_PROMPT`, `ANSWER_PROMPT` |
 | [agent/config.py](agent/config.py) | Settings from the environment or `.env` | `RetrievalSettings`, `GenerationSettings` |
-| [pydantic_models/](pydantic_models/initial_pydantic_models.py) | Request, response and query plan models | `QuestionRequest`, `RetrieveRequest`, `AnswerResponse`, `MedicalQueryPlan` |
+| [pydantic_models/](pydantic_models/initial_pydantic_models.py) | Request, response and query plan models | `QuestionRequest`, `RetrieveRequest`, `AnswerResponse`, `Passage`, `MedicalQueryPlan` |
 
 ## API
 
@@ -139,9 +175,11 @@ Transformation and reranking improve results but are optional, so their failures
 | --- | --- | --- | --- |
 | `GET /` | None | Welcome message | None specific |
 | `GET /health` | None | `status` (liveness only) | None specific |
+| `GET /chat` | None | Chat page (HTML) | None specific |
 | `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
 | `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_n` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
 | `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` (list of `{file, page}`) | 422 for invalid input, 503 on failure |
+| `POST /api/ask/stream` | JSON `question` (1-1000 characters) | Events `status`, `passages`, `token`, `done` | 422 for invalid input, `error` event after the stream starts |
 
 ## Models and configuration
 
@@ -164,18 +202,19 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 - **Graceful fallback.** A failed optional step lowers quality instead of failing the request.
 - **Grounded answers.** The prompt limits the model to the retrieved context and requires page citations. With no context, the model is not called at all.
 - **Dependencies passed through constructors.** Tests can replace any stage with a fake and run offline. The `get_*` factories build the real objects once per process and cache them.
-- **Private by default.** The application's own logs record exception types, never questions or document text. `/api/ask` and `/api/retrieve` are POST so that questions stay out of URLs and access logs.
+- **Private by default.** The application's own logs record exception types, never questions or document text. `/api/ask`, `/api/ask/stream` and `/api/retrieve` are POST so that questions stay out of URLs and access logs.
 
 ## Limitations
 
 **Security and privacy**
 
-- No route has authentication, including ingestion, which calls paid models.
+- No route has authentication, including ingestion, which calls paid models. The chat page exposes it as a button behind a confirmation only, which suits local use.
 - Questions and passages are sent to the hosted endpoint.
 - The BM25 index is a Python pickle, and loading one can run code. Only load a file this project created.
 
 **Answer quality**
 
+- There is no conversation memory. Each question is answered on its own.
 - Answer quality has not been evaluated. The tests check pipeline behaviour using fake models.
 - Grounding and citations rely on the model following the prompt; the code does not verify them.
 - `source_pages` lists every page given to the model, not only those it cited. It is empty when the whole answer is the insufficient-context message; a reworded refusal is not detected.
@@ -188,5 +227,4 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 ## Not yet built
 
-- **Chat interface:** the files in `static/` are empty.
 - **Deployment:** there is no Dockerfile or GitHub Actions workflow, so there are no deployment steps to document yet. The brief suggests AWS ECR and EC2.

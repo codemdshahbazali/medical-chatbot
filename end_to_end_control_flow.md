@@ -45,6 +45,10 @@ flowchart TD
 
 8. FastAPI serializes the `AnswerResponse` into JSON. If an uncaught error occurs in the route’s `try` block, it logs the exception **type**, not the question or document text, and returns a generic 503 response. Transformation and reranking failures are handled earlier as fallbacks; failures in required steps such as search or answer generation can reach this 503 handler.
 
+## The Chat Page Path
+
+The page at `GET /chat` sends questions to `POST /api/ask/stream`. Validation and steps 3–7 are the same, through `AnswerGenerator.stream_answer()`. Instead of one JSON response, the browser receives `status`, `passages`, `token` and `done` events. A failure after the stream starts arrives as an `error` event, and the page discards the partial answer. See [static/js/index.js](static/js/index.js).
+
 ## Where the Indexes Come From
 
 Before answering questions, the app needs indexes built from the PDFs. `POST /api/ingest` loads PDFs in `data/`, splits each page into overlapping chunks, adds a one-based `page_number`, builds the Chroma vector index and saves the BM25 index. After that, it clears both cached factories so the next request rebuilds them using the new indexes. The implementation is in [agent/ingestion.py](agent/ingestion.py) and the route is in [app/main.py](app/main.py).

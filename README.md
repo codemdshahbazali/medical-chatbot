@@ -4,6 +4,25 @@ End-to-End Medical Chatbot
 
 For how the system works, with diagrams, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Chat UI
+
+Set `OPENAI_API_KEY` in `.env`, then start the server:
+
+```bash
+uv sync
+uv run fastapi dev app/main.py
+```
+
+Open `http://127.0.0.1:8000/chat`. If the documents have not been ingested yet, select **Re-ingest** first.
+
+- Answers stream in as they are written, with their source pages and the retrieved passages.
+- Each question is answered on its own. Earlier messages are shown but not sent to the model.
+- Enter sends a question and Shift+Enter adds a new line.
+- The chat history is kept in the browser tab only; **New chat** clears it. The light or dark theme is remembered.
+- **Re-ingest** rebuilds the indexes from `data/`. It calls paid models and has no authentication, so do not expose this server to others.
+
+Answers are educational only and are not medical advice. Do not enter real patient data.
+
 Project Details
 Project details page: **[Project Link](https://www.krishnaik.in/project/end-to-end-medical-chatbot)**
 
@@ -163,7 +182,7 @@ After ingestion, open `/docs`, expand `POST /api/retrieve`, select **Try it out*
 
 ### Request flow
 
-For any of these routes, the client sends a request to Uvicorn, FastAPI matches its HTTP method and path to a registered function, validates any parameters, calls the function, and serializes its return value into a response. The endpoint functions are ordinary synchronous Python functions (`def`); FastAPI handles running them when requests arrive. The current application is an API for ingestion and retrieval, not yet a complete chat endpoint.
+For any of these routes, the client sends a request to Uvicorn, FastAPI matches its HTTP method and path to a registered function, validates any parameters, calls the function, and serializes its return value into a response. The endpoint functions are ordinary synchronous Python functions (`def`); FastAPI handles running them when requests arrive. These sections cover the basic routes; see [Chat UI](#chat-ui) and [Asking questions](#asking-questions) for the chat page and answer routes.
 
 ## Retrieval pipeline
 
@@ -188,6 +207,8 @@ Run the tests with `uv run pytest`.
 ```bash
 uv run python -m agent.answer_generation "What are the symptoms of anemia?"
 ```
+
+`POST /api/ask/stream` takes the same body and returns server-sent events: `status`, `passages`, `token`, then `done` with the final answer and `source_pages`, or `error`. With no retrieved context, `passages` and `token` are skipped. Replace any streamed text with the `done` answer, and treat a stream that ends without `done` as incomplete.
 
 Model settings: `LLM_MODEL` (default `qwen-3.8-27b`), `LLM_BASE_URL`, `LLM_TIMEOUT` and `LLM_MAX_RETRIES`.
 

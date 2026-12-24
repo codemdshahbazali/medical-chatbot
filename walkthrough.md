@@ -70,7 +70,7 @@ Open these files in order. A short first pass through the function names is enou
 
 **Supporting files.** [pyproject.toml](pyproject.toml) declares dependencies and the Python requirement. [uv.lock](uv.lock) records resolved package versions. [ARCHITECTURE.md](ARCHITECTURE.md) gives a shorter design overview. [README.md](README.md) includes the assignment and older examples. Follow the current FastAPI routes, Python 3.12 pin and local Chroma implementation when those differ from the brief.
 
-**What runs today?** The API and Python modules are the working entry points. The packaged `medical-chatbot` command points to an empty [main function](src/medical_chatbot/__init__.py). The notebooks and example scripts under [data/](data/) are learning material. Their memory, logging and validation examples do not run with the API. Only PDFs there feed ingestion. The database model/config folders, middleware, services and static files are placeholders. There is no working chat UI, user database, Docker build or deployment workflow. The course transcript in `endToEnd.txt` is background reading.
+**What runs today?** The API and Python modules are the working entry points. The packaged `medical-chatbot` command points to an empty [main function](src/medical_chatbot/__init__.py). The notebooks and example scripts under [data/](data/) are learning material. Their memory, logging and validation examples do not run with the API. Only PDFs there feed ingestion. The database model/config folders, middleware and services are placeholders. The chat UI in [templates/](templates/chat.html) and [static/](static/js/index.js) is served at `/chat`. There is no user database, Docker build or deployment workflow. The course transcript in `endToEnd.txt` is background reading.
 
 ## 3. Local setup
 
@@ -87,8 +87,8 @@ uv run --locked python -m pytest -q
 
 - `uv sync --locked` creates or updates the local `.venv` environment, including development dependencies such as pytest. It checks that the lockfile matches the project. The first install can require internet access.
 - `.python-version` selects Python 3.12. The project declares Python 3.12 or newer. `uv run` uses the project environment so you can skip manual activation.
-- `python -m pytest` runs the test module with the current directory on Python's import path. This matters because `agent/` lives at the repository root. A direct `pytest` invocation can fail to import it.
-- Expect **10 passing cases** in the current suite. A deprecation warning from `langchain_community` may appear. These tests need neither a model key nor built indexes.
+- `pythonpath` in `pyproject.toml` puts the repository root on the import path for tests, because `agent/` lives there. `uv run pytest` works too.
+- Expect **22 passing cases** in the current suite. A deprecation warning from `langchain_community` may appear. These tests need neither a model key nor built indexes.
 
 ### Start the development server
 
@@ -156,6 +156,8 @@ $result | ConvertTo-Json
 ```
 
 Read the text beside each page number. Does it address the question? Compare with the PDF viewer's page position. The second call runs retrieval again with its own default limit. It does not reuse the three results above. Rankings and pages may differ. Each call can contact the provider.
+
+To do the same in a browser, open [the chat page](http://127.0.0.1:8000/chat). It streams the answer and lists the passages the model was given. Its **Re-ingest** button calls the ingestion route, so it incurs the same cost.
 
 For a terminal-only question after indexing, run `uv run --locked python -m agent.answer_generation "Which pages discuss asthma?"`. This uses the same pipeline without HTTP and prints the answer text only. The question can remain in shell history.
 
@@ -228,9 +230,11 @@ Return to [app/main.py](app/main.py). A **route** pairs an HTTP method and a pat
 |---|---|---|---|
 | `GET /` | `home` | None | Welcome message |
 | `GET /health` | `health` | None | `status` (liveness only) |
+| `GET /chat` | `chat` | None | Chat page |
 | `POST /api/ingest` | `ingest_data` | Reads local PDFs | `number_of_chunks` and `message` |
 | `POST /api/retrieve` | `retrieve_chunks` | JSON body with `query` of 1–1,000 characters, optional `top_n` of 1–20 | List of documents with text and metadata |
 | `POST /api/ask` | `ask` | JSON body with `question` of 1–1,000 characters | `answer` and `source_pages` |
+| `POST /api/ask/stream` | `ask_stream` | Same as `/api/ask` | Server-sent events ending in `done` or `error` |
 
 **JSON** is a text format for exchanging objects, lists and simple values. This is the complete request body for our example.
 
@@ -242,7 +246,9 @@ FastAPI reads the parameter annotation `request: QuestionRequest`. Pydantic chec
 
 `ask()` calls `get_answer_generator().answer(request.question)`. The return annotation `-> AnswerResponse` tells FastAPI the expected response structure. Unhandled exceptions inside the handler's try block become a generic HTTP 503. The retrieval route handles failures the same way; the other routes lack that wrapper.
 
-**Privacy boundary.** POST keeps the question out of the URL. GET retrieval puts it in the URL, where it may appear in access logs. The pipeline's explicit error logs record exception types. This does not guarantee privacy across clients, proxies or hosted services. Keep the development server local.
+**Streaming.** `ask_stream()` calls `stream_answer()`, which yields the passages, the answer pieces and a final `AnswerResponse`. The response status is already 200 when a later step fails, so failure arrives as an `error` event.
+
+**Privacy boundary.** POST keeps questions out of URLs and access logs. The pipeline's explicit error logs record exception types. This does not guarantee privacy across clients, proxies or hosted services. Keep the development server local.
 
 ## 7. Retrieval
 
@@ -420,6 +426,7 @@ The final line should contain the trimmed answer and `"source_pages":[{"file":"U
 | [test_answer_generation.py](tests/test_answer_generation.py) | Search function and chat model | Page formatting, trimming, unique sorted pages and the empty-context branch |
 | [test_context_retrieval.py](tests/test_context_retrieval.py) | Query planner, search and reranker | Query order, duplicate removal, original question preservation and both fallback paths |
 | [test_reranker.py](tests/test_reranker.py) | Network transport via `httpx.MockTransport` | Request path and body, model-specific formatting, error handling and metadata preservation |
+| [test_chat_api.py](tests/test_chat_api.py) | Search function and chat model | Chat page, static files, stream events and stream errors |
 
 Run one test while editing, then the full suite.
 
@@ -443,7 +450,7 @@ Find the earliest stage where the actual result differs from what you expected. 
 | No chunks or ingestion fails before indexing | Verify top-level PDF files, readable text and the server's current directory. Look for the loaded page and split counts in the server console. |
 | `UnicodeEncodeError` during ingestion | Set `$env:PYTHONUTF8 = "1"` in the server terminal before starting Python again. |
 | Missing BM25 file or `Can't get attribute 'medical_tokenizer'` | Confirm the file exists in the project root. Rebuild the local index through the API so pickle can import the tokenizer. |
-| HTTP 422 | Check method, field name, length and range. Use `question` in POST JSON and `query` in the GET URL. |
+| HTTP 422 | Check method, field name, length and range. Asking takes `question` and retrieval takes `query`, both in POST JSON. |
 | HTTP 503 from asking | Check the exception type in the server log. Try retrieval with a synthetic query. If it works, inspect answer model access and settings next. |
 | Search succeeds despite a warning | Transformation failure uses one original query. Reranking failure uses search order. A hybrid search failure itself has no equivalent fallback. |
 | Unexpected pages or old content | Compare extracted text and physical PDF positions. Look for repeated text, multiple PDFs or stale Chroma IDs. Follow the clean rebuild procedure if inputs changed. |

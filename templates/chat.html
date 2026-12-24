@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/index.js') }}" defer></script>
+{% endblock %}
+
+{% block body %}
+<header class="topbar">
+  <h1>Medical Chatbot</h1>
+  <div class="actions">
+    <button type="button" id="theme-toggle" class="button">Toggle theme</button>
+    <button type="button" id="new-chat" class="button">New chat</button>
+    <button type="button" id="reingest" class="button">Re-ingest</button>
+  </div>
+</header>
+
+<p class="disclaimer">
+  Educational use only. This is not a medical device and not medical advice.
+  Do not enter real patient data.
+</p>
+<div id="notice" class="notice" role="status" hidden></div>
+
+<main id="scroller" class="scroller">
+  <div class="column">
+    <section id="empty" class="empty">
+      <h2>Ask about the medical reference book</h2>
+      <p>Answers come from the ingested PDFs and cite their pages. Each question is answered on its own, so include all the details in it.</p>
+      <div class="examples">
+        <button type="button" class="example">What are the common symptoms of asthma?</button>
+        <button type="button" class="example">How is hypertension usually diagnosed?</button>
+        <button type="button" class="example">What are the contraindications of aspirin?</button>
+      </div>
+    </section>
+    <ol id="messages" class="messages" aria-label="Conversation"></ol>
+  </div>
+</main>
+
+<form id="composer" class="composer">
+  <div class="column">
+    <div class="input-row">
+      <label for="question" class="visually-hidden">Your question</label>
+      <textarea id="question" rows="2" maxlength="1000" placeholder="Ask a medical question..." required></textarea>
+      <button type="submit" id="send" class="button primary">Send</button>
+    </div>
+    <div class="hint">
+      <span>Enter to send, Shift+Enter for a new line</span>
+      <span id="counter">0 / 1000</span>
+    </div>
+  </div>
+</form>
+
+<div id="announcer" class="visually-hidden" aria-live="polite"></div>
+
+<dialog id="reingest-dialog" aria-labelledby="reingest-title">
+  <form method="dialog">
+    <h2 id="reingest-title">Re-ingest documents?</h2>
+    <p>This rebuilds the indexes from the PDFs in <code>data/</code>. It calls paid models and can take several minutes. Old chunks are not deleted.</p>
+    <div class="actions">
+      <button value="cancel" class="button">Cancel</button>
+      <button value="confirm" class="button primary">Re-ingest</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
