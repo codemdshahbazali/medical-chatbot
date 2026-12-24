@@ -61,7 +61,8 @@ class AnswerGenerator:
         }
         return AnswerResponse(
             answer=answer.strip(),
-            source_pages=[SourcePage(file=file, page=page) for file, page in sorted(pages)],
+            source_pages=[SourcePage(file=file, page=page)
+                          for file, page in sorted(pages)],
         )
 
 

@@ -13,7 +13,8 @@ def doc(text, page, source="data\\a.pdf"):
 
 
 def test_formats_context_with_file_and_page_numbers():
-    assert format_docs_with_pages([doc("a", 4)]) == "--- [a.pdf, Page 4] ---\na"
+    assert format_docs_with_pages(
+        [doc("a", 4)]) == "--- [a.pdf, Page 4] ---\na"
 
 
 def test_returns_answer_with_sorted_unique_source_pages():
