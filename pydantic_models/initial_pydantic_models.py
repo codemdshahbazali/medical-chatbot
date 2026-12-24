@@ -23,8 +23,13 @@ class RetrieveRequest(BaseModel):
     top_k: int | None = Field(default=None, ge=1, le=20)
 
 
+class SourcePage(BaseModel):
+    file: str
+    page: int
+
+
 class AnswerResponse(BaseModel):
     answer: str
-    source_pages: list[int] = Field(
+    source_pages: list[SourcePage] = Field(
         description="Pages of the passages given to the model as context."
     )

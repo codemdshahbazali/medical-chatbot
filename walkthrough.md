@@ -186,7 +186,7 @@ The target maximum is **1,000 characters**, measured with Python's `len`. The sp
 
 ### Step 3. Make page labels readable
 
-`add_page_numbers()` adds `page_number = page + 1` to each chunk. Our example retains `page: 3` and gains `page_number: 4`. This value later becomes `[Page 4]`. The PDF's fourth physical page might print a different number because of a cover or preface. Missing `page` defaults to zero, so missing metadata can produce a misleading page 1.
+`add_page_numbers()` adds `page_number = page + 1` to each chunk. Our example retains `page: 3` and gains `page_number: 4`. This value later becomes `[Medical_book.pdf, Page 4]` for a chunk from that file. The PDF's fourth physical page might print a different number because of a cover or preface. Missing `page` defaults to zero, so missing metadata can produce a misleading page 1.
 
 ### Step 4. Store embeddings in Chroma
 
@@ -319,7 +319,7 @@ Follow [AnswerGenerator.answer()](agent/answer_generation.py) after retrieval re
 **One or more documents.** `format_docs_with_pages()` turns the selected documents into a single string, separating them with blank lines. Our fictional page from section 5 would appear as follows.
 
 ```text
---- [Page 4] ---
+--- [example.pdf, Page 4] ---
 Asthma appears in this chapter index.
 ```
 
@@ -333,12 +333,12 @@ Suppose the selected chunks came from pages 9, 4 and 9. An illustrative response
 
 ```json
 {
-  "answer": "The chapter index mentions asthma [Page 4].",
-  "source_pages": [4, 9]
+  "answer": "The chapter index mentions asthma [example.pdf, Page 4].",
+  "source_pages": [{"file": "example.pdf", "page": 4}, {"file": "example.pdf", "page": 9}]
 }
 ```
 
-**Why is page 9 present?** Python collects all supplied page numbers into a set, removes missing values and sorts the result. The inline citation comes from the model. The page list comes from the retrieval metadata. The application does not compare the two or verify that a page supports the claim. If the model declines despite receiving passages, the page list can still be populated. Multiple PDFs can each have a page 4, and this response has no filename.
+**Why is page 9 present?** Python collects the supplied file and page pairs into a set, skips documents without a page number and sorts the result. The inline citation comes from the model. The page list comes from the retrieval metadata. The application does not compare the two or verify that a page supports the claim. If the model declines despite receiving passages, the page list can still be populated.
 
 ## 9. Object lifetime
 
@@ -404,13 +404,13 @@ print(format_docs_with_pages(docs))
 def retrieve(question):
     return docs
 
-model = FakeListChatModel(responses=["  The chapter index mentions asthma [Page 4].  "])
+model = FakeListChatModel(responses=["  The chapter index mentions asthma [Unknown, Page 4].  "])
 generator = AnswerGenerator(retrieve, model)
 print(generator.answer("Which pages discuss asthma?").model_dump_json())
 '@ | uv run --locked python -
 ```
 
-The final line should contain the trimmed answer and `"source_pages":[4,9]`. The fake model simply returns the string you supplied. Change `return docs` to `return []` and run again. The fixed insufficient-information response should replace it. This demonstrates where Python takes control of the answer.
+The final line should contain the trimmed answer and `"source_pages":[{"file":"Unknown","page":4},{"file":"Unknown","page":9}]`, because these synthetic documents have no `source`. The fake model simply returns the string you supplied. Change `return docs` to `return []` and run again. The fixed insufficient-information response should replace it. This demonstrates where Python takes control of the answer.
 
 ### Read the tests as examples
 
@@ -469,7 +469,7 @@ Choose a small change and predict which code, tests and stored data it touches.
 | Change splitting or keyword handling | Edit [ingestion.py](agent/ingestion.py). | Start with synthetic pages and assertions on text and metadata. Rebuild affected indexes before evaluating retrieval. |
 | Distinguish PDFs in citations | Trace `source` from metadata through formatting, prompt, response schema and client. | Test two files with the same page number and verify the answer identifies the intended file. |
 
-A useful first exercise is to add an offline test for a document without `page_number`. Predict the context label and the returned page list, then check both. The current formatter uses `[Page Unknown]` and the response omits the missing number. This small exercise crosses the boundary between model input and API output.
+A useful first exercise is to add an offline test for a document without `page_number`. Predict the context label and the returned page list, then check both. The current formatter uses `Page Unknown` and the response omits the missing number. This small exercise crosses the boundary between model input and API output.
 
 Before submitting a change, run the suite, review `git status --short` and `git diff`, and update [ARCHITECTURE.md](ARCHITECTURE.md) when pipeline behavior, routes or models change. Keep generated indexes and credentials out of the commit.
 

@@ -140,7 +140,7 @@ Transformation and reranking improve results but are optional, so their failures
 | `GET /` | None | Welcome message | None specific |
 | `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
 | `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_k` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
-| `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` | 422 for invalid input, 503 on failure |
+| `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` (list of `{file, page}`) | 422 for invalid input, 503 on failure |
 
 ## Models and configuration
 
@@ -177,7 +177,7 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 - Answer quality has not been evaluated. The tests check pipeline behaviour using fake models.
 - Grounding and citations rely on the model following the prompt; the code does not verify them.
-- `source_pages` lists every page given to the model, not only those it cited, and does not name the PDF. Pages are ambiguous if there is more than one PDF.
+- `source_pages` lists every page given to the model, not only those it cited.
 - The answer prompt does not tell the model to describe answers as educational or refer users to a professional.
 
 **Operations**

@@ -3,6 +3,7 @@
 import sys
 from collections.abc import Callable
 from functools import lru_cache
+from pathlib import PureWindowsPath
 
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
@@ -12,7 +13,7 @@ from langchain_openai import ChatOpenAI
 from agent.config import GenerationSettings
 from agent.context_retrieval import get_context_retriever
 from agent.prompts import ANSWER_PROMPT
-from pydantic_models.initial_pydantic_models import AnswerResponse
+from pydantic_models.initial_pydantic_models import AnswerResponse, SourcePage
 
 INSUFFICIENT_CONTEXT_MESSAGE = (
     "The provided medical document does not contain sufficient information "
@@ -20,9 +21,14 @@ INSUFFICIENT_CONTEXT_MESSAGE = (
 )
 
 
+def source_file(doc: Document) -> str:
+    # PureWindowsPath splits on both separators, so an index built on Windows works on Linux
+    return PureWindowsPath(doc.metadata.get("source", "")).name or "Unknown"
+
+
 def format_docs_with_pages(docs: list[Document]) -> str:
     return "\n\n".join(
-        f"--- [Page {doc.metadata.get('page_number', 'Unknown')}] ---\n"
+        f"--- [{source_file(doc)}, Page {doc.metadata.get('page_number', 'Unknown')}] ---\n"
         f"{doc.page_content}"
         for doc in docs
     )
@@ -48,10 +54,14 @@ class AnswerGenerator:
                 "insufficient_message": INSUFFICIENT_CONTEXT_MESSAGE,
             }
         )
-        pages = {doc.metadata.get("page_number") for doc in docs}
+        pages = {
+            (source_file(doc), doc.metadata["page_number"])
+            for doc in docs
+            if doc.metadata.get("page_number") is not None
+        }
         return AnswerResponse(
             answer=answer.strip(),
-            source_pages=sorted(page for page in pages if page is not None),
+            source_pages=[SourcePage(file=file, page=page) for file, page in sorted(pages)],
         )
 
 

@@ -12,7 +12,7 @@ ANSWER_PROMPT = ChatPromptTemplate.from_messages([
     ("system", """You are a precise medical knowledge assistant. Answer the user's question using ONLY the provided context.
 
 Rules:
-- Cite the exact page number in brackets like [Page 42] for every medical claim, dosage, or guideline.
+- Cite the exact file and page in brackets, copied from the context header, like [handbook.pdf, Page 42] for every medical claim, dosage, or guideline.
 - Explicitly highlight any contraindications, warnings, or side effects mentioned in the context.
 - If the context does not contain enough information to answer safely, state: "{insufficient_message}" Do not guess or extrapolate.
 

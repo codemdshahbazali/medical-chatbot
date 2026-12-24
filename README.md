@@ -183,7 +183,7 @@ Run the tests with `uv run pytest`.
 
 ### Asking questions
 
-`POST /api/ask` with `{"question": "..."}` retrieves context and returns a cited answer plus `source_pages`. Answers are educational only and are not medical advice. From the command line:
+`POST /api/ask` with `{"question": "..."}` retrieves context and returns a cited answer plus `source_pages`, a list of `{file, page}` pairs. Answers are educational only and are not medical advice. From the command line:
 
 ```bash
 uv run python -m agent.answer_generation "What are the symptoms of anemia?"
