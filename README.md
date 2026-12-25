@@ -10,7 +10,7 @@ Set `OPENAI_API_KEY` in `.env`, then start the server:
 
 ```bash
 uv sync
-uv run fastapi dev app/main.py
+uv run fastapi dev
 ```
 
 Open `http://127.0.0.1:8000/chat`. If the documents have not been ingested yet, select **Re-ingest** first.
@@ -22,6 +22,31 @@ Open `http://127.0.0.1:8000/chat`. If the documents have not been ingested yet, 
 - **Re-ingest** rebuilds the indexes from `data/`. It calls paid models and has no authentication, so do not expose this server to others.
 
 Answers are educational only and are not medical advice. Do not enter real patient data.
+
+## Docker
+
+The image holds only the application. Mount the PDFs and indexes, and pass the key at run time:
+
+```bash
+docker build -t medical-chatbot .
+docker run --rm -p 127.0.0.1:8000:8000 -e OPENAI_API_KEY \
+  -v "$PWD/data:/app/data:ro" -v "$PWD/DB:/app/DB" medical-chatbot
+```
+
+- `-e OPENAI_API_KEY` passes the variable from your shell, so export it first.
+- The port is bound to `127.0.0.1` because no route has authentication.
+- On Linux, `DB/` must be writable by user ID 1000.
+- `GET /health` shows that the server is running, and `GET /ready` that it can load its settings and indexes.
+
+## Development
+
+```bash
+uv run pytest
+uv run ruff check
+uv run mypy src
+```
+
+The tests run offline. The code is written as functions, and the only classes are pydantic models and settings.
 
 Project Details
 Project details page: **[Project Link](https://www.krishnaik.in/project/end-to-end-medical-chatbot)**
@@ -81,16 +106,16 @@ FastAPI can be added in two ways:
 
 This project uses `fastapi[standard]` for the bundled tools. The `[standard]` syntax selects optional dependencies; it is not a different version of FastAPI. Uvicorn is also declared explicitly, but `uv` resolves shared dependencies without installing duplicate copies.
 
-Once `app/main.py` defines a FastAPI instance named `app`, start the development server with:
+The `[tool.fastapi]` entry in `pyproject.toml` tells the FastAPI CLI where the application is. Start the development server with:
 
 ```bash
-uv run fastapi dev app/main.py
+uv run fastapi dev
 ```
 
 Alternatively, run Uvicorn directly:
 
 ```bash
-uv run uvicorn app.main:app --reload
+uv run uvicorn medical_chatbot.main:app --reload
 ```
 
 The application will be available at `http://127.0.0.1:8000`, with interactive API documentation at `http://127.0.0.1:8000/docs`. These commands use development reload behavior and are not production deployment commands.
@@ -103,32 +128,32 @@ FastAPI is a Python framework for building these APIs. You create a FastAPI appl
 
 FastAPI uses Python type hints to read and validate request data. It also generates interactive documentation automatically: open `http://127.0.0.1:8000/docs` while the server is running to see the routes, enter parameters, and try requests. The alternative documentation is at `http://127.0.0.1:8000/redoc`.
 
-## Understanding app/main.py
+## Understanding the routes
 
-The following sections walk through the complete application in [app/main.py](app/main.py). The document-loading and vector-search operations themselves are defined in [agent/ingestion.py](agent/ingestion.py).
+The application is created in [main.py](src/medical_chatbot/main.py), and its routes are in [api/](src/medical_chatbot/api/chat.py). The following sections explain the main ones, with simplified code.
 
-### Imports and application
+### Routers and application
 
 ```python
-from fastapi import FastAPI
-from agent import ingestion
+router = APIRouter()        # in each module in api/
 
-app = FastAPI()
+app = FastAPI()             # in main.py
+app.include_router(router)
 ```
 
-`FastAPI` is the class used to create the application. `ingestion` is this project's module for loading PDFs, creating embeddings, and working with the vector store. `app = FastAPI()` creates the application object on which routes are registered. In `uvicorn app.main:app`, `app.main` identifies the Python module and the final `app` identifies this object.
+`FastAPI` is the class used to create the application. An `APIRouter` collects related routes in their own module, and `include_router` adds them to the application. In `uvicorn medical_chatbot.main:app`, `medical_chatbot.main` identifies the Python module and the final `app` identifies this object.
 
 ### The home endpoint
 
 ```python
-@app.get("/")
+@router.get("/")
 def home():
 	return {
 		"message": "Welcome to RAG based Medical Chatbot"
 	}
 ```
 
-`@app.get("/")` is a Python decorator. It registers the function immediately below it as the handler for a `GET` request to `/`. When a client requests that path, FastAPI calls `home()` and converts the returned Python dictionary to a JSON response. A successful response normally has HTTP status `200`:
+`@router.get("/")` is a Python decorator. It registers the function immediately below it as the handler for a `GET` request to `/`. When a client requests that path, FastAPI calls `home()` and converts the returned Python dictionary to a JSON response. A successful response normally has HTTP status `200`:
 
 ```json
 {"message": "Welcome to RAG based Medical Chatbot"}
@@ -139,36 +164,40 @@ With the server running, visit `http://127.0.0.1:8000/` in a browser to try it.
 ### The ingestion endpoint
 
 ```python
-@app.post("/api/ingest")
-def ingest_data():
-	all_documents = ingestion.load_data(ingestion.DATA_DIR)
-	chunks = ingestion.split_document(all_documents)
-	ingestion.create_vectorstroe(chunks)
+@router.post("/api/ingest")
+def ingest_data(request: Request):
+	settings = request.app.state.load_settings()
+	count = ingest_documents(settings, models.create_embeddings(settings))
+	reload_services(request.app, settings)
 
 	return {
-		"number_of_chunks": len(chunks),
-		"message": f"{len(chunks)} chunks ingested successfully."
+		"number_of_chunks": count,
+		"message": f"{count} chunks ingested successfully."
 	}
 ```
 
 This decorator registers `ingest_data()` for `POST /api/ingest`. When called, the function:
 
-1. Loads PDF files directly inside the `data` directory as documents. The directory is resolved from the project root, regardless of where you start the server.
+1. Loads PDF files directly inside the `data` directory as documents, one per page.
 2. Splits the documents into overlapping text chunks, which are smaller pieces suitable for search.
-3. Calls `create_vectorstroe` (the function's current spelling) to generate embeddings and store the chunks in the persistent Chroma collection under `DB/vectordb`. An embedding is a numerical representation of text used for similarity search.
-4. Returns a JSON object containing the number of chunks and a message. For example, a successful run that produces 12 chunks returns `{"number_of_chunks": 12, "message": "12 chunks ingested successfully."}`.
+3. Generates embeddings and stores the chunks in the persistent Chroma collection under `DB/vectordb`. An embedding is a numerical representation of text used for similarity search. The same chunks are saved to `DB/chunks.jsonl` for keyword search, and chunks from removed documents are deleted.
+4. Loads the new indexes and returns a JSON object containing the number of chunks and a message. For example, a successful run that produces 12 chunks returns `{"number_of_chunks": 12, "message": "12 chunks ingested successfully."}`.
 
-Before calling it, put approved, non-sensitive PDFs in `data/` and configure access to the embedding service in `agent/ingestion.py`. The current implementation points to `https://api.siemens.com/llm/v1` and uses the `qwen3-embedding-8b` model. It loads environment variables from `.env`; configure the credentials expected by the OpenAI-compatible client, typically `OPENAI_API_KEY`, and ensure the service and model are accessible to you. Do not commit credentials. Calls may incur service charges. Missing PDFs, credentials, or service access can prevent successful ingestion.
+The full version in [api/ingestion.py](src/medical_chatbot/api/ingestion.py) also returns `409` if an ingestion is already running, and `500` if it fails or finds no text.
 
-Call it only when you intend to run ingestion, for example from `/docs`. It uses `POST` because it writes to the vector store and may call a paid service. It has no authentication yet.
+Before calling it, put approved, non-sensitive PDFs in `data/` and set `OPENAI_API_KEY` in `.env`. The default service is `https://api.siemens.com/llm/v1` with the `qwen3-embedding-8b` model; ensure they are accessible to you. Do not commit credentials. Calls may incur service charges.
+
+Call it only when you intend to run ingestion, for example from `/docs` or with `uv run medical-chatbot ingest`. It uses `POST` because it writes to the vector store and may call a paid service. It has no authentication yet.
 
 ### The retrieval endpoint
 
 ```python
-@app.post("/api/retrieve")
-def retrieve_chunks(request: RetrieveRequest):
-	return get_context_retriever().retrieve(request.query, top_n=request.top_n)
+@router.post("/api/retrieve")
+def retrieve_chunks(request: RetrieveRequest, services: ServiceProvider):
+	return services().retrieve(request.query, top_n=request.top_n)
 ```
+
+`services` is a FastAPI **dependency**: a value the framework supplies to the function. It gives access to the search and answer functions shared by all requests.
 
 This route handles `POST /api/retrieve`. FastAPI reads `query` (1-1000 characters) and the optional `top_n` (1-20) from the JSON body, and returns a `422` validation response if either is invalid. Using a body keeps medical questions out of URLs and access logs.
 
@@ -186,26 +215,29 @@ For any of these routes, the client sends a request to Uvicorn, FastAPI matches 
 
 ## Retrieval pipeline
 
-`POST /api/retrieve`, with a JSON body such as `{"query": "cancer", "top_n": 3}`, now runs the full pipeline in [agent/context_retrieval.py](agent/context_retrieval.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. This replaces the direct vector search described above. `top_n` is optional (1-20).
+`POST /api/retrieve`, with a JSON body such as `{"query": "cancer", "top_n": 3}`, runs the full pipeline in [retrieval/pipeline.py](src/medical_chatbot/retrieval/pipeline.py): query transformation, hybrid (BM25 + vector) search, deduplication and cross-encoder re-ranking. `top_n` is optional (1-20).
 
-Run ingestion before the first query. Re-ranking uses the hosted `qwen3-reranker-0.6b` model and authenticates with `OPENAI_API_KEY`. Settings can be overridden in `.env`:
+Run ingestion before the first query. All models authenticate with `OPENAI_API_KEY`. Settings can be overridden in `.env`:
 
 | Variable | Default |
 | --- | --- |
+| `RAG_EMBEDDING_MODEL` (rebuild the index after changing it) | `qwen3-embedding-8b` |
+| `RAG_EMBEDDING_BASE_URL` | `https://api.siemens.com/llm/v1` |
+| `RAG_QUERY_MODEL` | `qwen-3.6-27b` |
+| `RAG_QUERY_BASE_URL` | `https://api.siemens.com/llm/v1` |
+| `RAG_QUERY_TIMEOUT` (seconds) | `30` |
 | `RAG_RERANKER_MODEL` | `qwen3-reranker-0.6b` |
 | `RAG_RERANKER_BASE_URL` | `https://api.siemens.com/llm/v1` |
 | `RAG_RERANKER_TIMEOUT` (seconds) | `30` |
 | `RAG_RERANKER_TOP_N` | `6` |
 | `RAG_MAX_QUERY_CONCURRENCY` | `5` |
 
-Run the tests with `uv run pytest`.
-
 ### Asking questions
 
 `POST /api/ask` with `{"question": "..."}` retrieves context and returns a cited answer plus `source_pages`, a list of `{file, page}` pairs. Answers are educational only and are not medical advice. From the command line:
 
 ```bash
-uv run python -m agent.answer_generation "What are the symptoms of anemia?"
+uv run medical-chatbot ask "What are the symptoms of anemia?"
 ```
 
 `POST /api/ask/stream` takes the same body and returns server-sent events: `status`, `passages`, `token`, then `done` with the final answer and `source_pages`, or `error`. With no retrieved context, `passages` and `token` are skipped. Replace any streamed text with the `done` answer, and treat a stream that ends without `done` as incomplete.
@@ -222,7 +254,7 @@ Query transformation can improve retrieval by reformulating a question before se
 
 For example, a question about climate change's environmental impacts could be rewritten to mention temperature and biodiversity, generalized to ask about climate change's overall effects, or decomposed into questions about biodiversity, oceans, weather, and terrestrial environments. These techniques can be used individually or combined. A GPT-4 model with a separate prompt template for each technique is one possible implementation.
 
-These are potential retrieval enhancements, not features of the current `/api/retrieve` endpoint, which searches the original query directly. The separate [query validation and transformation example](data/query_validation_transformation.py) uses rule-based normalization rather than these LLM-based techniques. Improved retrieval is not guaranteed and should be evaluated against representative questions and source documents.
+The pipeline uses query rewriting (three clinical variations) and step-back prompting; it does not decompose questions. The separate [query validation and transformation example](data/query_validation_transformation.py) uses rule-based normalization rather than these LLM-based techniques. Improved retrieval is not guaranteed and should be evaluated against representative questions and source documents.
 
 Deployment
 After the application works locally, containerize it with Docker and, if deployment is part of the assignment, build a GitHub Actions pipeline for AWS ECR and EC2. Use GitHub secrets for credentials and least-privilege AWS permissions. Document any infrastructure and operating costs.

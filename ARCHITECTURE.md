@@ -16,12 +16,12 @@ flowchart LR
 
     subgraph local["Local machine"]
         pdf[("PDFs in data/")]
-        api["FastAPI<br/>app/main.py"]
-        ingest["Ingestion<br/>agent/ingestion.py"]
-        answer["AnswerGenerator<br/>agent/answer_generation.py"]
-        retrieve["ContextRetriever<br/>agent/context_retrieval.py"]
+        api["FastAPI<br/>main.py and api/"]
+        ingest["Ingestion<br/>indexing/"]
+        answer["answer_question<br/>answering/pipeline.py"]
+        retrieve["retrieve_context<br/>retrieval/pipeline.py"]
         chroma[("Chroma<br/>DB/vectordb")]
-        bm25[("BM25 index<br/>bm25_medical_index.pkl")]
+        bm25[("Chunks for BM25<br/>DB/chunks.jsonl")]
     end
 
     hosted["Hosted model endpoint"]
@@ -50,21 +50,25 @@ Solid arrows stay on the local machine once a request arrives. Dotted arrows are
 
 ## Ingestion flow
 
-Ingestion must run once before the first question. Start it with `POST /api/ingest` or `uv run python -m agent.ingestion`.
+Ingestion must run once before the first question. Start it with `POST /api/ingest` or `uv run medical-chatbot ingest`.
 
 ```mermaid
 flowchart TD
     A[("PDFs in data/")] --> B["Load one document per page"]
     B --> C["Split into chunks<br/>1000 characters, 200 overlap"]
     C --> D["Add page_number, counting from 1"]
-    D --> E["Embed chunks with the hosted model"]
+    D --> X{"Any chunks?"}
+    X -->|No| Y["Stop and keep the existing indexes"]
+    X -->|Yes| E["Embed chunks with the hosted model"]
     E --> F[("Store in Chroma<br/>collection medical_knowledge")]
-    F --> G["Build the BM25 keyword index"]
-    G --> H[("Save bm25_medical_index.pkl")]
-    H --> I{"Started through the API?"}
-    I -->|Yes| J["Clear cached pipeline objects<br/>so the next request loads the new index"]
+    F --> H[("Replace DB/chunks.jsonl")]
+    H --> G["Delete outdated chunks from Chroma"]
+    G --> I{"Started through the API?"}
+    I -->|Yes| J["Build new services<br/>and swap them in"]
     I -->|No| K["Done<br/>restart any running server"]
 ```
+
+Only one ingestion runs at a time in a server process; a second request gets a 409. The old services answer questions until the new ones are ready.
 
 `page_number` is the PDF page position, which may differ from the number printed on the page. It is the source of every citation.
 
@@ -76,14 +80,14 @@ flowchart TD
 sequenceDiagram
     actor User
     participant API as FastAPI
-    participant AG as AnswerGenerator
-    participant CR as ContextRetriever
+    participant AG as answer_question
+    participant CR as retrieve_context
     participant IDX as Chroma and BM25
     participant M as Hosted models
 
     User->>API: POST /api/ask with question
-    API->>AG: answer(question)
-    AG->>CR: retrieve(question)
+    API->>AG: question
+    AG->>CR: question
 
     CR->>M: Transform the question
     alt Transformation succeeds
@@ -122,17 +126,17 @@ Transformation and reranking improve results but are optional, so their failures
 
 ## Chat UI
 
-`GET /chat` renders a Jinja2 template from `templates/`. Plain CSS and JavaScript in `static/` do the rest, with no build step or third-party assets. The page asks questions through `POST /api/ask/stream`, which runs the same pipeline as `/api/ask` and sends server-sent events.
+`GET /chat` renders a Jinja2 template from `web/templates/`. Plain CSS and JavaScript in `web/static/` do the rest, with no build step or third-party assets. The page asks questions through `POST /api/ask/stream`, which runs the same pipeline as `/api/ask` and sends server-sent events.
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
     participant API as FastAPI
-    participant AG as AnswerGenerator
+    participant AG as stream_answer
 
     B->>API: POST /api/ask/stream
     API-->>B: status
-    API->>AG: stream_answer(question)
+    API->>AG: question
     opt Chunks found
         AG-->>B: passages
         loop While the model writes
@@ -155,19 +159,22 @@ sequenceDiagram
 
 ## Components
 
+The application is the `medical_chatbot` package in `src/`, split by domain. It is written as functions; the only classes are pydantic models and settings.
+
 | Module | Responsibility | Main entry points |
 | --- | --- | --- |
-| [app/main.py](app/main.py) | HTTP routes and error responses | `app` |
-| [templates/](templates/chat.html) and [static/](static/js/index.js) | Chat page | `chat.html`, `index.js` |
-| [agent/ingestion.py](agent/ingestion.py) | Loads and chunks PDFs, builds both indexes | `load_data`, `split_document`, `create_vectorstroe`, `create_bm25_index` |
-| [agent/query_transformation.py](agent/query_transformation.py) | Expands a question into several search queries | `transform_query` |
-| [agent/retrieval.py](agent/retrieval.py) | Opens the indexes and combines them into one retriever | `open_vector_store`, `get_hybrid_retriever` |
-| [agent/reranker.py](agent/reranker.py) | Scores chunks through the hosted `/rerank` endpoint | `CrossEncoderReranker` |
-| [agent/context_retrieval.py](agent/context_retrieval.py) | Runs the retrieval steps in order | `ContextRetriever`, `get_context_retriever` |
-| [agent/answer_generation.py](agent/answer_generation.py) | Turns retrieved chunks into a cited answer | `AnswerGenerator`, `get_answer_generator` |
-| [agent/prompts.py](agent/prompts.py) | Prompts for transformation and answering | `QUERY_TRANSFORM_PROMPT`, `ANSWER_PROMPT` |
-| [agent/config.py](agent/config.py) | Settings from the environment or `.env` | `RetrievalSettings`, `GenerationSettings` |
-| [pydantic_models/](pydantic_models/initial_pydantic_models.py) | Request, response and query plan models | `QuestionRequest`, `RetrieveRequest`, `AnswerResponse`, `Passage`, `MedicalQueryPlan` |
+| [main.py](src/medical_chatbot/main.py) | App factory and shared state | `create_app`, `app` |
+| [cli.py](src/medical_chatbot/cli.py) | `ingest` and `ask` commands | `main` |
+| [config.py](src/medical_chatbot/config.py) | Settings from the environment or `.env` | `Settings`, `load_settings` |
+| [models.py](src/medical_chatbot/models.py) | Clients for the hosted models | `create_embeddings`, `create_query_model`, `create_answer_model` |
+| [services.py](src/medical_chatbot/services.py) | Binds settings, models and indexes to the pipeline functions | `Services`, `build_services` |
+| [prompts.py](src/medical_chatbot/prompts.py) | Prompts for transformation and answering | `QUERY_TRANSFORM_PROMPT`, `ANSWER_PROMPT` |
+| [request_logging.py](src/medical_chatbot/request_logging.py) | Log format with request IDs | `configure_logging` |
+| [api/](src/medical_chatbot/api/chat.py) | Routes, request models, request ID middleware, access to services | `chat.py`, `ingestion.py`, `pages.py`, `dependencies.py` |
+| [indexing/](src/medical_chatbot/indexing/pipeline.py) | Loads and chunks PDFs, builds both indexes | `ingest_documents` |
+| [retrieval/](src/medical_chatbot/retrieval/pipeline.py) | Query transformation, hybrid search, deduplication, reranking | `retrieve_context`, `transform_query`, `rerank_documents` |
+| [answering/](src/medical_chatbot/answering/pipeline.py) | Turns retrieved chunks into a cited answer | `answer_question`, `stream_answer` |
+| [web/](src/medical_chatbot/web/templates/chat.html) | Chat page | `chat.html`, `index.js` |
 
 ## API
 
@@ -175,11 +182,14 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | `GET /` | None | Welcome message | None specific |
 | `GET /health` | None | `status` (liveness only) | None specific |
+| `GET /ready` | None | `status`; loads settings and indexes, calls no model | 503 until both load |
 | `GET /chat` | None | Chat page (HTML) | None specific |
-| `POST /api/ingest` | None | `number_of_chunks`, `message` | 500 on any failure |
+| `POST /api/ingest` | None | `number_of_chunks`, `message` | 409 if one is running, 500 on failure or if no text is found |
 | `POST /api/retrieve` | JSON `query` (1-1000 characters), optional `top_n` (1-20) | List of chunks with metadata, including `page_number` and, if reranked, `relevance_score` | 422 for invalid input, 503 on failure |
 | `POST /api/ask` | JSON `question` (1-1000 characters) | `answer`, `source_pages` (list of `{file, page}`) | 422 for invalid input, 503 on failure |
 | `POST /api/ask/stream` | JSON `question` (1-1000 characters) | Events `status`, `passages`, `token`, `done` | 422 for invalid input, `error` event after the stream starts |
+
+Every response has an `X-Request-ID` header, and the application's log lines include the same ID. A request may supply its own ID of up to 64 letters, digits, dots, dashes and underscores.
 
 ## Models and configuration
 
@@ -187,21 +197,22 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 | Purpose | Default model | How to change it |
 | --- | --- | --- |
-| Embeddings | `qwen3-embedding-8b` | Hardcoded in `ingestion.py` and `retrieval.py`. Change both, then rebuild the index |
-| Query transformation | `qwen-3.6-27b` | Hardcoded in `query_transformation.py` |
+| Embeddings | `qwen3-embedding-8b` | `RAG_EMBEDDING_MODEL`, `RAG_EMBEDDING_BASE_URL`, then rebuild the index |
+| Query transformation | `qwen-3.6-27b` | `RAG_QUERY_MODEL`, `RAG_QUERY_BASE_URL` |
 | Reranking | `qwen3-reranker-0.6b` | `RAG_RERANKER_MODEL`, `RAG_RERANKER_BASE_URL` |
 | Answering | `qwen-3.8-27b` | `LLM_MODEL`, `LLM_BASE_URL` |
 
-[agent/config.py](agent/config.py) lists the remaining `RAG_*` and `LLM_*` settings, such as timeouts and result counts.
+[config.py](src/medical_chatbot/config.py) lists the remaining `RAG_*` and `LLM_*` settings, such as timeouts and result counts. `APP_HOME` sets the folder that holds `.env`, `data/` and `DB/`.
 
 ## Design choices
 
-- **Hybrid search.** BM25 matches exact terms such as drug names and dosages; vector search matches meaning when the wording differs. Each query takes up to 10 BM25 and 6 vector results, merged by rank with weights of 0.4 and 0.6.
+- **Hybrid search.** BM25 matches exact terms such as drug names and dosages; vector search matches meaning when the wording differs. Each query takes up to 10 BM25 and 10 vector results, merged by rank with weights of 0.4 and 0.6.
 - **Several queries per question.** Everyday wording often differs from the book's clinical wording. The variations bridge that gap, and the broader query can surface general guidance and warnings.
 - **Reranking against the original question.** Extra queries find more candidates but can drift from what was asked. Scoring against the original question brings the results back to it.
 - **Graceful fallback.** A failed optional step lowers quality instead of failing the request.
 - **Grounded answers.** The prompt limits the model to the retrieved context and requires page citations. With no context, the model is not called at all.
-- **Dependencies passed through constructors.** Tests can replace any stage with a fake and run offline. The `get_*` factories build the real objects once per process and cache them.
+- **Dependencies passed as arguments.** Pipeline functions take their models and indexes as keyword arguments, so tests can replace any stage with a plain function and run offline. `build_services` binds the real ones once per process, on first use. The app therefore starts without an index or API key, and a failed build is retried on the next request.
+- **Keyword chunks as JSON lines.** BM25 is rebuilt from plain data at load time. Unlike a pickle, the file cannot run code and does not depend on where functions live.
 - **Private by default.** The application's own logs record exception types, never questions or document text. `/api/ask`, `/api/ask/stream` and `/api/retrieve` are POST so that questions stay out of URLs and access logs.
 
 ## Limitations
@@ -210,7 +221,6 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 - No route has authentication, including ingestion, which calls paid models. The chat page exposes it as a button behind a confirmation only, which suits local use.
 - Questions and passages are sent to the hosted endpoint.
-- The BM25 index is a Python pickle, and loading one can run code. Only load a file this project created.
 
 **Answer quality**
 
@@ -222,9 +232,12 @@ All four models use `https://api.siemens.com/llm/v1` by default and authenticate
 
 **Operations**
 
-- Re-ingesting does not delete old chunks from Chroma. After changing documents or chunking, delete `DB/vectordb/` first.
-- Ingestion clears the cache only in the process that handled the request. Other server processes keep the old index until restarted.
+- Ingestion reloads the indexes, and blocks a second ingestion, only in the process that handled the request. Run one worker, and restart the server after ingesting from the command line.
+- A failure between updating Chroma and replacing `DB/chunks.jsonl` leaves the two indexes on different versions. Ingest again to fix it.
+- Chunk IDs include the source path, whose separator differs between Windows and Linux. An existing index works on both, but ingesting again on the other system embeds every chunk again.
 
-## Not yet built
+## Deployment
 
-- **Deployment:** there is no Dockerfile or GitHub Actions workflow, so there are no deployment steps to document yet. The brief suggests AWS ECR and EC2.
+The [Dockerfile](Dockerfile) builds a non-root image containing only the installed package. `data/` and `DB/` are mounted and `OPENAI_API_KEY` is passed at run time; the [README](README.md#docker) has the commands. CI runs lint, type checks and tests, then builds the image and checks that it starts.
+
+Nothing deploys the image yet. The brief suggests AWS ECR and EC2. Add authentication before exposing the server, because anyone who can reach it can start a paid ingestion.
