@@ -1,5 +1,6 @@
 """The only test module that knows how the application is wired together."""
 
+from functools import partial
 from types import SimpleNamespace
 
 import httpx
@@ -8,56 +9,60 @@ from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import FakeListChatModel
 from langchain_core.runnables import RunnableLambda
 
-from agent import context_retrieval, ingestion, query_transformation, retrieval
-from agent.answer_generation import AnswerGenerator
-from agent.context_retrieval import ContextRetriever
-from agent.reranker import CrossEncoderReranker
+from agent import context_retrieval, ingestion, retrieval
+from agent.answer_generation import (
+    answer_question,
+    build_answer_chain,
+    stream_answer,
+)
+from agent.context_retrieval import retrieve_context
+from agent.query_transformation import build_query_chain, transform_query
+from agent.reranker import rerank_documents
 from app import main
 from pydantic_models.initial_pydantic_models import MedicalQueryPlan
 
 
 def make_rerank(handler, model_name="test-model"):
-    return CrossEncoderReranker(
-        model_name,
-        "https://example.test/v1",
-        "test-key",
-        transport=httpx.MockTransport(handler),
-    ).rerank
+    client = httpx.Client(
+        base_url="https://example.test/v1", transport=httpx.MockTransport(handler)
+    )
+    return partial(rerank_documents, client=client, model_name=model_name)
 
 
-def make_transform(monkeypatch, respond):
+def make_transform(respond):
     model = SimpleNamespace(
         with_structured_output=lambda schema: RunnableLambda(respond)
     )
-    monkeypatch.setattr(query_transformation, "ChatOpenAI", lambda **kwargs: model)
-    return query_transformation.transform_query
+    return partial(transform_query, chain=build_query_chain(model))
 
 
 def make_retrieve(transform, search, rerank, top_n=6):
-    retriever = SimpleNamespace(
-        batch=lambda queries, config: [search(query) for query in queries]
+    return partial(
+        retrieve_context,
+        transform=transform,
+        search=search,
+        rerank=rerank,
+        default_top_n=top_n,
     )
-    return ContextRetriever(
-        transform, retriever, SimpleNamespace(rerank=rerank), top_n=top_n
-    ).retrieve
+
+
+def fake_chain(response):
+    return build_answer_chain(FakeListChatModel(responses=[response]))
 
 
 def make_answer(retrieve, response):
-    return AnswerGenerator(retrieve, FakeListChatModel(responses=[response])).answer
+    return partial(answer_question, retrieve=retrieve, chain=fake_chain(response))
 
 
 def make_stream(retrieve, response):
-    llm = FakeListChatModel(responses=[response])
-    return AnswerGenerator(retrieve, llm).stream_answer
+    return partial(stream_answer, retrieve=retrieve, chain=fake_chain(response))
 
 
 def use_pipeline(monkeypatch, retrieve, response="Rest"):
     """Serve the API from a fake retriever and a fake answer model."""
-    generator = AnswerGenerator(retrieve, FakeListChatModel(responses=[response]))
-    monkeypatch.setattr(main, "get_answer_generator", lambda: generator)
-    monkeypatch.setattr(
-        main, "get_context_retriever", lambda: SimpleNamespace(retrieve=retrieve)
-    )
+    chain = fake_chain(response)
+    monkeypatch.setattr(main, "get_answer_chain", lambda: chain)
+    monkeypatch.setattr(main, "get_retrieve", lambda: retrieve)
 
 
 def use_local_indexes(monkeypatch, root):
@@ -73,15 +78,16 @@ def use_local_indexes(monkeypatch, root):
     monkeypatch.setattr(
         context_retrieval,
         "transform_query",
-        lambda question: MedicalQueryPlan(clinical_variations=[], step_back_query=""),
+        lambda question, chain: MedicalQueryPlan(
+            clinical_variations=[], step_back_query=""
+        ),
     )
     monkeypatch.setattr(
         context_retrieval,
-        "CrossEncoderReranker",
-        lambda **kwargs: SimpleNamespace(rerank=lambda q, docs, top_n: docs[:top_n]),
+        "rerank_documents",
+        lambda question, docs, top_n, **kwargs: docs[:top_n],
     )
-    main.get_context_retriever.cache_clear()
-    main.get_answer_generator.cache_clear()
+    main.get_retrieve.cache_clear()
 
 
 def load_pages(root):
@@ -93,7 +99,7 @@ def split_pages(pages):
 
 
 def build_indexes(chunks):
-    ingestion.create_vectorstroe(chunks)
+    ingestion.create_vector_store(chunks)
     ingestion.save_chunks(chunks, ingestion.CHUNKS_PATH)
 
 

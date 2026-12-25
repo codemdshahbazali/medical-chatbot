@@ -16,62 +16,53 @@ _QWEN3_INSTRUCTION = (
 )
 
 
-class CrossEncoderReranker:
+def format_rerank_input(
+    question: str, texts: list[str], model_name: str
+) -> tuple[str, list[str]]:
+    if "qwen3-reranker" not in model_name.lower():
+        return question, texts
+
+    query = f"{_QWEN3_PREFIX}<Instruct>: {_QWEN3_INSTRUCTION}\n<Query>: {question}\n"
+    return query, [f"<Document>: {text}{_QWEN3_SUFFIX}" for text in texts]
+
+
+def with_relevance_score(document: Document, score: float) -> Document:
+    return Document(
+        page_content=document.page_content,
+        metadata={**document.metadata, "relevance_score": score},
+    )
+
+
+def rerank_documents(
+    question: str,
+    documents: Sequence[Document],
+    top_n: int,
+    *,
+    client: httpx.Client,
+    model_name: str,
+) -> list[Document]:
     """Orders documents by relevance using a hosted /rerank endpoint."""
+    if not documents:
+        return []
 
-    def __init__(
-        self,
-        model_name: str,
-        base_url: str,
-        api_key: str,
-        timeout: float = 30.0,
-        transport: httpx.BaseTransport | None = None,
-    ):
-        self._model_name = model_name
-        # One client per process, so connections are reused
-        self._client = httpx.Client(
-            base_url=base_url,
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=timeout,
-            transport=transport,  # None keeps proxy environment variables working
+    query, texts = format_rerank_input(
+        question, [doc.page_content for doc in documents], model_name
+    )
+    response = client.post(
+        "rerank",
+        json={
+            "model": model_name,
+            "query": query,
+            "documents": texts,
+            "top_n": top_n,
+        },
+    )
+    response.raise_for_status()
+
+    # "index" points back into the list we sent, so metadata is preserved
+    return [
+        with_relevance_score(
+            documents[result["index"]], float(result["relevance_score"])
         )
-
-    def _format(self, question: str, texts: list[str]) -> tuple[str, list[str]]:
-        if "qwen3-reranker" not in self._model_name.lower():
-            return question, texts
-
-        query = f"{_QWEN3_PREFIX}<Instruct>: {_QWEN3_INSTRUCTION}\n<Query>: {question}\n"
-        return query, [f"<Document>: {text}{_QWEN3_SUFFIX}" for text in texts]
-
-    def rerank(
-        self, question: str, documents: Sequence[Document], top_n: int
-    ) -> list[Document]:
-        if not documents:
-            return []
-
-        query, texts = self._format(question, [doc.page_content for doc in documents])
-        response = self._client.post(
-            "rerank",
-            json={
-                "model": self._model_name,
-                "query": query,
-                "documents": texts,
-                "top_n": top_n,
-            },
-        )
-        response.raise_for_status()
-
-        reranked = []
-        for result in response.json()["results"]:
-            # "index" points back into the list we sent, so metadata is preserved
-            source = documents[result["index"]]
-            reranked.append(
-                Document(
-                    page_content=source.page_content,
-                    metadata={
-                        **source.metadata,
-                        "relevance_score": float(result["relevance_score"]),
-                    },
-                )
-            )
-        return reranked
+        for result in response.json()["results"]
+    ]

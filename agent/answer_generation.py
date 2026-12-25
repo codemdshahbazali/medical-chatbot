@@ -8,10 +8,11 @@ from pathlib import PureWindowsPath
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
 
 from agent.config import GenerationSettings
-from agent.context_retrieval import get_context_retriever
+from agent.context_retrieval import get_retrieve
 from agent.prompts import ANSWER_PROMPT
 from pydantic_models.initial_pydantic_models import (
     AnswerResponse,
@@ -44,81 +45,94 @@ def is_insufficient(answer: str) -> bool:
     return answer.strip(decoration) == INSUFFICIENT_CONTEXT_MESSAGE.strip(decoration)
 
 
-class AnswerGenerator:
-    def __init__(
-        self, retrieve: Callable[[str], list[Document]], llm: BaseChatModel
-    ):
-        self._retrieve = retrieve
-        self._chain = ANSWER_PROMPT | llm | StrOutputParser()
+def build_answer_chain(llm: BaseChatModel) -> Runnable[dict[str, str], str]:
+    return ANSWER_PROMPT | llm | StrOutputParser()
 
-    def answer(self, question: str) -> AnswerResponse:
-        docs = self._retrieve(question)
-        if not docs:
-            # Nothing to ground an answer in, so do not ask the model
-            return AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
 
-        return self._response(self._chain.invoke(self._inputs(question, docs)), docs)
+def build_prompt_inputs(question: str, docs: list[Document]) -> dict[str, str]:
+    return {
+        "context": format_docs_with_pages(docs),
+        "question": question,
+        "insufficient_message": INSUFFICIENT_CONTEXT_MESSAGE,
+    }
 
-    def stream_answer(
-        self, question: str
-    ) -> Iterator[list[Passage] | str | AnswerResponse]:
-        """Yields the passages, then answer pieces, then the final response."""
-        docs = self._retrieve(question)
-        if not docs:
-            yield AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
-            return
 
-        yield [
-            Passage(
-                file=source_file(doc),
-                page=doc.metadata.get("page_number"),
-                text=doc.page_content,
-            )
-            for doc in docs
-        ]
-        pieces = []
-        for piece in self._chain.stream(self._inputs(question, docs)):
-            if piece:
-                pieces.append(piece)
-                yield piece
-        yield self._response("".join(pieces), docs)
+def to_passage(doc: Document) -> Passage:
+    return Passage(
+        file=source_file(doc),
+        page=doc.metadata.get("page_number"),
+        text=doc.page_content,
+    )
 
-    def _inputs(self, question: str, docs: list[Document]) -> dict[str, str]:
-        return {
-            "context": format_docs_with_pages(docs),
-            "question": question,
-            "insufficient_message": INSUFFICIENT_CONTEXT_MESSAGE,
-        }
 
-    def _response(self, answer: str, docs: list[Document]) -> AnswerResponse:
-        if is_insufficient(answer):
-            return AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
+def insufficient_response() -> AnswerResponse:
+    return AnswerResponse(answer=INSUFFICIENT_CONTEXT_MESSAGE, source_pages=[])
 
-        pages = {
-            (source_file(doc), doc.metadata["page_number"])
-            for doc in docs
-            if doc.metadata.get("page_number") is not None
-        }
-        return AnswerResponse(
-            answer=answer.strip(),
-            source_pages=[SourcePage(file=file, page=page)
-                          for file, page in sorted(pages)],
-        )
+
+def build_answer_response(answer: str, docs: list[Document]) -> AnswerResponse:
+    if is_insufficient(answer):
+        return insufficient_response()
+
+    pages = {
+        (source_file(doc), doc.metadata["page_number"])
+        for doc in docs
+        if doc.metadata.get("page_number") is not None
+    }
+    return AnswerResponse(
+        answer=answer.strip(),
+        source_pages=[SourcePage(file=file, page=page) for file, page in sorted(pages)],
+    )
+
+
+def answer_question(
+    question: str,
+    *,
+    retrieve: Callable[[str], list[Document]],
+    chain: Runnable[dict[str, str], str],
+) -> AnswerResponse:
+    docs = retrieve(question)
+    if not docs:
+        # Nothing to ground an answer in, so do not ask the model
+        return insufficient_response()
+    return build_answer_response(
+        chain.invoke(build_prompt_inputs(question, docs)), docs
+    )
+
+
+def stream_answer(
+    question: str,
+    *,
+    retrieve: Callable[[str], list[Document]],
+    chain: Runnable[dict[str, str], str],
+) -> Iterator[list[Passage] | str | AnswerResponse]:
+    """Yields the passages, then answer pieces, then the final response."""
+    docs = retrieve(question)
+    if not docs:
+        yield insufficient_response()
+        return
+
+    yield [to_passage(doc) for doc in docs]
+    pieces = []
+    for piece in chain.stream(build_prompt_inputs(question, docs)):
+        if piece:
+            pieces.append(piece)
+            yield piece
+    yield build_answer_response("".join(pieces), docs)
 
 
 @lru_cache(maxsize=1)
-def get_answer_generator() -> AnswerGenerator:
-    """Build once per process."""
-    retriever = get_context_retriever()  # also loads .env
+def get_answer_chain() -> Runnable[dict[str, str], str]:
+    """Build once per process. Call get_retrieve() first, because it loads .env."""
     settings = GenerationSettings()
-    llm = ChatOpenAI(
-        model=settings.model,
-        base_url=settings.base_url,
-        temperature=0,
-        timeout=settings.timeout,
-        max_retries=settings.max_retries,
+    return build_answer_chain(
+        ChatOpenAI(
+            model=settings.model,
+            base_url=settings.base_url,
+            temperature=0,
+            timeout=settings.timeout,
+            max_retries=settings.max_retries,
+        )
     )
-    return AnswerGenerator(retriever.retrieve, llm)
 
 
 if __name__ == "__main__":
@@ -126,7 +140,9 @@ if __name__ == "__main__":
         "What are the recommended medications and contraindications "
         "for acute pulmonary embolism?"
     )
-    response = get_answer_generator().answer(query)
+    response = answer_question(
+        query, retrieve=get_retrieve(), chain=get_answer_chain()
+    )
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     print("\n=== FINAL ANSWER ===\n")
     print(response.answer)

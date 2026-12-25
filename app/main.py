@@ -7,9 +7,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from agent import ingestion
-from agent.answer_generation import get_answer_generator
+from agent.answer_generation import answer_question, get_answer_chain, stream_answer
 from agent.config import PROJECT_ROOT
-from agent.context_retrieval import get_context_retriever
+from agent.context_retrieval import get_retrieve
 from pydantic_models.initial_pydantic_models import (
     AnswerResponse,
     QuestionRequest,
@@ -57,11 +57,10 @@ def ingest_data():
     all_documents = ingestion.load_data(ingestion.DATA_DIR)
     chunks = ingestion.split_document(all_documents)
     chunks = ingestion.add_page_numbers(chunks)
-    ingestion.create_vectorstroe(chunks)
+    ingestion.create_vector_store(chunks)
     ingestion.save_chunks(chunks, ingestion.CHUNKS_PATH)
     # Reload the new index on the next request
-    get_context_retriever.cache_clear()
-    get_answer_generator.cache_clear()
+    get_retrieve.cache_clear()
     logger.info("Ingestion complete")
 
     return {
@@ -74,7 +73,7 @@ def ingest_data():
 @app.post("/api/retrieve")
 def retrieve_chunks(request: RetrieveRequest):
     try:
-        return get_context_retriever().retrieve(request.query, top_n=request.top_n)
+        return get_retrieve()(request.query, top_n=request.top_n)
     except Exception as error:
         logger.error("Retrieval failed (%s)", type(error).__name__)
         raise HTTPException(
@@ -85,7 +84,9 @@ def retrieve_chunks(request: RetrieveRequest):
 @app.post("/api/ask")
 def ask(request: QuestionRequest) -> AnswerResponse:
     try:
-        return get_answer_generator().answer(request.question)
+        return answer_question(
+            request.question, retrieve=get_retrieve(), chain=get_answer_chain()
+        )
     except Exception as error:
         logger.error("Answering failed (%s)", type(error).__name__)
         raise HTTPException(
@@ -97,7 +98,9 @@ def ask(request: QuestionRequest) -> AnswerResponse:
 def ask_stream(request: QuestionRequest) -> Iterable[ServerSentEvent]:
     yield ServerSentEvent(event="status", data="searching")
     try:
-        for item in get_answer_generator().stream_answer(request.question):
+        for item in stream_answer(
+            request.question, retrieve=get_retrieve(), chain=get_answer_chain()
+        ):
             if isinstance(item, AnswerResponse):
                 yield ServerSentEvent(event="done", data=item)
             elif isinstance(item, str):

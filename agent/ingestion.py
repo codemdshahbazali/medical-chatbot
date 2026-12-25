@@ -77,15 +77,19 @@ def get_embeddings(model_name: str, base_url: str) -> OpenAIEmbeddings:
     )
 
 
-'''
-Add clean 1-indexed page numbers to metadata for accurate citations
-'''
-
-
 def add_page_numbers(chunks: list[Document]) -> list[Document]:
-    for chunk in chunks:
-        chunk.metadata["page_number"] = chunk.metadata.get("page", 0) + 1
-    return chunks
+    """Adds the 1-indexed page number that citations use."""
+    return [
+        chunk.model_copy(
+            update={
+                "metadata": {
+                    **chunk.metadata,
+                    "page_number": chunk.metadata.get("page", 0) + 1,
+                }
+            }
+        )
+        for chunk in chunks
+    ]
 
 
 def save_chunks(chunks: list[Document], path: Path) -> None:
@@ -117,9 +121,8 @@ def build_bm25_retriever(chunks: list[Document], top_n: int = 10) -> BM25Retriev
     )
 
 
-def create_vectorstroe(chunks: list[Document]):
-
-    chunk_ids = [
+def chunk_ids(chunks: list[Document]) -> list[str]:
+    return [
         hashlib.sha256(
             f"{doc.metadata.get('source', '')}|"
             f"{doc.metadata.get('page', '')}|"
@@ -128,6 +131,8 @@ def create_vectorstroe(chunks: list[Document]):
         for index, doc in enumerate(chunks)
     ]
 
+
+def create_vector_store(chunks: list[Document]) -> None:
     embeddings = get_embeddings(
         'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
 
@@ -135,7 +140,7 @@ def create_vectorstroe(chunks: list[Document]):
         collection_name=COLLECTION_NAME,
         documents=chunks,
         embedding=embeddings,
-        ids=chunk_ids,
+        ids=chunk_ids(chunks),
         persist_directory=str(
             Path(__file__).resolve().parent.parent / "DB" / "vectordb")
     )
@@ -149,6 +154,6 @@ if __name__ == "__main__":
     all_documents = load_data(DATA_DIR)
     chunks = split_document(all_documents)
     chunks = add_page_numbers(chunks)
-    create_vectorstroe(chunks)
+    create_vector_store(chunks)
     save_chunks(chunks, CHUNKS_PATH)
     logger.info("Ingestion complete")

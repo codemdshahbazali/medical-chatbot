@@ -6,12 +6,11 @@ from langchain_core.vectorstores import VectorStoreRetriever
 
 from agent.ingestion import (
     CHUNKS_PATH,
+    COLLECTION_NAME,
     build_bm25_retriever,
     get_embeddings,
     load_chunks,
 )
-
-COLLECTION_NAME = "medical_knowledge"
 
 
 def open_vector_store() -> Chroma:
