@@ -1,0 +1,7 @@
+# Allow only what the image needs, so secrets and indexes cannot slip in
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__

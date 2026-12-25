@@ -17,3 +17,14 @@ jobs:
       - run: uv run ruff check
       - run: uv run mypy src
       - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t medical-chatbot .
+      - run: docker run -d --name app -p 127.0.0.1:8000:8000 medical-chatbot
+      # Healthy, but not ready without an index
+      - run: python3 scripts/smoke_test.py http://127.0.0.1:8000
+      - if: failure()
+        run: docker logs app
