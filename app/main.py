@@ -58,7 +58,7 @@ def ingest_data():
     chunks = ingestion.split_document(all_documents)
     chunks = ingestion.add_page_numbers(chunks)
     ingestion.create_vectorstroe(chunks)
-    ingestion.create_bm25_index(chunks)
+    ingestion.save_chunks(chunks, ingestion.CHUNKS_PATH)
     # Reload the new index on the next request
     get_context_retriever.cache_clear()
     get_answer_generator.cache_clear()

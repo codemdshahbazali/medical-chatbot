@@ -1,13 +1,10 @@
 import hashlib
 import logging
 import os
-import pickle
 import re
 from pathlib import Path
 
 from dotenv import load_dotenv
-
-# from langchain_community.vectorstores import Chroma # depcricated
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.retrievers import BM25Retriever
@@ -16,9 +13,10 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from agent.config import PROJECT_ROOT
+from pydantic_models.initial_pydantic_models import StoredChunk
 
 DATA_DIR = str(PROJECT_ROOT / "data")
-BM25_PATH = str(PROJECT_ROOT / "bm25_medical_index.pkl")
+CHUNKS_PATH = PROJECT_ROOT / "DB" / "chunks.jsonl"
 COLLECTION_NAME = "medical_knowledge"
 
 logger = logging.getLogger(__name__)
@@ -90,21 +88,33 @@ def add_page_numbers(chunks: list[Document]) -> list[Document]:
     return chunks
 
 
-'''
-Building and caching BM25 sparse keyword index...
-'''
+def save_chunks(chunks: list[Document], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    with temporary.open("w", encoding="utf-8", newline="\n") as file:
+        for chunk in chunks:
+            stored = StoredChunk(
+                page_content=chunk.page_content, metadata=chunk.metadata
+            )
+            file.write(stored.model_dump_json() + "\n")
+    # Replacing is atomic, so readers never see a half-written file
+    os.replace(temporary, path)
+    logger.info("Saved %d chunks for keyword search", len(chunks))
 
 
-def create_bm25_index(chunks: list[Document], top_n=10):
-    bm25_retriever = BM25Retriever.from_documents(
-        chunks,
-        k=top_n,
-        preprocess_func=medical_tokenizer
+def load_chunks(path: Path) -> list[Document]:
+    with path.open(encoding="utf-8", newline="\n") as file:
+        stored = [StoredChunk.model_validate_json(line) for line in file]
+    return [
+        Document(page_content=chunk.page_content, metadata=chunk.metadata)
+        for chunk in stored
+    ]
+
+
+def build_bm25_retriever(chunks: list[Document], top_n: int = 10) -> BM25Retriever:
+    return BM25Retriever.from_documents(
+        chunks, k=top_n, preprocess_func=medical_tokenizer
     )
-    with open(BM25_PATH, "wb") as f:
-        pickle.dump(bm25_retriever, f)
-
-    logger.info("BM25 sparse keyword index created")
 
 
 def create_vectorstroe(chunks: list[Document]):
@@ -140,5 +150,5 @@ if __name__ == "__main__":
     chunks = split_document(all_documents)
     chunks = add_page_numbers(chunks)
     create_vectorstroe(chunks)
-    create_bm25_index(chunks)
+    save_chunks(chunks, CHUNKS_PATH)
     logger.info("Ingestion complete")

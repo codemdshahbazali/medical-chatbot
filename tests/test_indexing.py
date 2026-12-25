@@ -7,6 +7,7 @@ from support import (
     doc,
     hybrid_search,
     load_pages,
+    round_trip_chunks,
     split_pages,
     stored_vectors,
     tokenize,
@@ -54,6 +55,13 @@ def test_splits_into_overlapping_chunks_with_page_numbers():
     overlap = second[: second.index(first[-8:]) + 8]
     assert first.endswith(overlap)
     assert 150 < len(overlap) <= 200
+
+
+def test_chunks_survive_saving_and_loading(tmp_path):
+    # U+2028 and U+0085 count as line breaks for str.splitlines
+    chunks = [doc("µg\nline\r\ntwo"), doc("separator\u2028and\u0085next", 2)]
+
+    assert round_trip_chunks(chunks, tmp_path / "new" / "chunks.jsonl") == chunks
 
 
 def test_chunk_ids_are_stable():

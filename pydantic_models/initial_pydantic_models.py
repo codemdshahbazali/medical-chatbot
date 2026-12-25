@@ -1,4 +1,11 @@
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class StoredChunk(BaseModel):
+    page_content: str
+    metadata: dict[str, Any]
 
 
 class MedicalQueryPlan(BaseModel):

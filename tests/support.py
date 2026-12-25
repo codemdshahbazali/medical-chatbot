@@ -67,7 +67,7 @@ def use_local_indexes(monkeypatch, root):
     for module in (ingestion, retrieval):
         monkeypatch.setattr(module, "get_embeddings", lambda *args: embeddings)
         monkeypatch.setattr(module, "__file__", str(root / "agent" / "module.py"))
-        monkeypatch.setattr(module, "BM25_PATH", str(root / "bm25.pkl"))
+        monkeypatch.setattr(module, "CHUNKS_PATH", root / "DB" / "chunks.jsonl")
     monkeypatch.setattr(ingestion, "PROJECT_ROOT", root)
     monkeypatch.setattr(ingestion, "DATA_DIR", str(root / "data"))
     monkeypatch.setattr(
@@ -94,7 +94,12 @@ def split_pages(pages):
 
 def build_indexes(chunks):
     ingestion.create_vectorstroe(chunks)
-    ingestion.create_bm25_index(chunks)
+    ingestion.save_chunks(chunks, ingestion.CHUNKS_PATH)
+
+
+def round_trip_chunks(chunks, path):
+    ingestion.save_chunks(chunks, path)
+    return ingestion.load_chunks(path)
 
 
 def stored_vectors():

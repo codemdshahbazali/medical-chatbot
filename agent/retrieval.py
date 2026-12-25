@@ -1,11 +1,15 @@
-import pickle
 from pathlib import Path
 
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
 from langchain_core.vectorstores import VectorStoreRetriever
 
-from agent.ingestion import BM25_PATH, get_embeddings
+from agent.ingestion import (
+    CHUNKS_PATH,
+    build_bm25_retriever,
+    get_embeddings,
+    load_chunks,
+)
 
 COLLECTION_NAME = "medical_knowledge"
 
@@ -35,10 +39,7 @@ def get_hybrid_retriever(
     vector_weight: float = 0.6
 ) -> EnsembleRetriever:
     vec_retriever = get_vector_retriever(vectorstore)
-
-    # Unpickling can execute code: only load an index built by create_bm25_index
-    with open(BM25_PATH, "rb") as f:
-        bm25_retriever = pickle.load(f)
+    bm25_retriever = build_bm25_retriever(load_chunks(CHUNKS_PATH))
 
     return EnsembleRetriever(
         retrievers=[bm25_retriever, vec_retriever],
