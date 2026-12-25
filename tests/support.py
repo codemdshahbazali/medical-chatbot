@@ -79,6 +79,7 @@ def use_pipeline(monkeypatch, retrieve, response="Rest"):
         retrieve=retrieve,
         answer=make_answer(retrieve, response),
         stream_answer=make_stream(retrieve, response),
+        has_vectors=lambda: True,
     )
     monkeypatch.setitem(
         main.app.dependency_overrides, service_provider, lambda: lambda: services
@@ -142,8 +143,8 @@ def stored_vectors(root):
 
 
 def hybrid_search(query, root):
-    chunks_file = local_settings(root).chunks_file
-    return get_hybrid_retriever(open_store(root), chunks_file).invoke(query)
+    chunks = keyword_index.load_chunks(local_settings(root).chunks_file)
+    return get_hybrid_retriever(open_store(root), chunks).invoke(query)
 
 
 def tokenize(text):

@@ -53,3 +53,12 @@ def test_returns_search_order_when_reranking_fails():
     retrieve = make_retrieve(plan, search, broken_rerank)
 
     assert contents(retrieve("question", top_n=2)) == ["shared", "question"]
+
+
+def test_fallbacks_log_only_the_error_type(caplog):
+    make_retrieve(broken_transform, search, broken_rerank)("private question")
+
+    assert "TimeoutError" in caplog.text
+    assert "RuntimeError" in caplog.text
+    for private in ("private question", "unavailable", "shared"):
+        assert private not in caplog.text

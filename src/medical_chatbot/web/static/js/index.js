@@ -296,8 +296,11 @@
     showNotice("Ingesting documents. This can take several minutes.", false);
     try {
       const response = await fetch("/api/ingest", { method: "POST" });
-      if (!response.ok) throw new Error();
       const data = await response.json();
+      if (!response.ok) {
+        showNotice(data.detail, true);
+        return;
+      }
       showNotice(data.message, false);
     } catch {
       showNotice("Ingestion failed. Check the server logs.", true);

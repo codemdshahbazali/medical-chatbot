@@ -23,6 +23,7 @@ class RetrievalSettings(BaseSettings):
     embedding_base_url: str = MODEL_ENDPOINT
     query_model: str = "qwen-3.6-27b"
     query_base_url: str = MODEL_ENDPOINT
+    query_timeout: float = Field(default=30.0, gt=0)
     reranker_model: str = "qwen3-reranker-0.6b"
     reranker_base_url: str = MODEL_ENDPOINT
     reranker_timeout: float = Field(default=30.0, gt=0)

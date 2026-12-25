@@ -15,7 +15,8 @@ from medical_chatbot.answering.pipeline import (
 )
 from medical_chatbot.answering.schemas import AnswerResponse, Passage
 from medical_chatbot.config import Settings
-from medical_chatbot.indexing.vector_index import open_vector_store
+from medical_chatbot.indexing.keyword_index import load_chunks
+from medical_chatbot.indexing.vector_index import has_vectors, open_vector_store
 from medical_chatbot.retrieval.hybrid_search import get_hybrid_retriever
 from medical_chatbot.retrieval.pipeline import retrieve_context
 from medical_chatbot.retrieval.query_transformation import (
@@ -31,10 +32,13 @@ class Services(BaseModel):
     retrieve: Callable[..., list[Document]]
     answer: Callable[[str], AnswerResponse]
     stream_answer: Callable[[str], Iterator[list[Passage] | str | AnswerResponse]]
+    has_vectors: Callable[[], bool]
 
 
 def build_services(settings: Settings, http_client: httpx.Client) -> Services:
     retrieval = settings.retrieval
+    # First, so a missing index fails before Chroma creates an empty one
+    chunks = load_chunks(settings.chunks_file)
     vector_store = open_vector_store(
         settings.vector_dir, models.create_embeddings(settings)
     )
@@ -44,7 +48,7 @@ def build_services(settings: Settings, http_client: httpx.Client) -> Services:
             transform_query,
             chain=build_query_chain(models.create_query_model(settings)),
         ),
-        search=get_hybrid_retriever(vector_store, settings.chunks_file).invoke,
+        search=get_hybrid_retriever(vector_store, chunks).invoke,
         rerank=partial(
             rerank_documents,
             client=http_client,
@@ -61,4 +65,5 @@ def build_services(settings: Settings, http_client: httpx.Client) -> Services:
         retrieve=retrieve,
         answer=partial(answer_question, retrieve=retrieve, chain=chain),
         stream_answer=partial(stream_answer, retrieve=retrieve, chain=chain),
+        has_vectors=partial(has_vectors, vector_store),
     )

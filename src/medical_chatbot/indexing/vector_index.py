@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from itertools import batched
 from pathlib import Path
 
 from langchain_chroma import Chroma
@@ -43,3 +44,19 @@ def index_vectors(
         persist_directory=str(directory),
     )
     logger.info("Vector index updated")
+
+
+def delete_other_vectors(
+    keep_ids: list[str], directory: Path, embeddings: Embeddings
+) -> None:
+    """Removes chunks left over from earlier documents or chunking."""
+    store = open_vector_store(directory, embeddings)
+    outdated = sorted(set(store.get(include=[])["ids"]) - set(keep_ids))
+    # Chroma limits how many IDs one call can take
+    for batch in batched(outdated, 1000):
+        store.delete(ids=list(batch))
+    logger.info("Removed %d outdated chunks", len(outdated))
+
+
+def has_vectors(store: Chroma) -> bool:
+    return bool(store.get(include=[], limit=1)["ids"])

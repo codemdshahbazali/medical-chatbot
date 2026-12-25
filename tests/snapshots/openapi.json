@@ -43,18 +43,27 @@
         }
       }
     },
-    "/api/ingest": {
-      "post": {
-        "summary": "Ingest Data",
-        "operationId": "ingest_data_api_ingest_post",
+    "/ready": {
+      "get": {
+        "summary": "Ready",
+        "operationId": "ready_ready_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Ready Ready Get"
+                }
               }
             }
+          },
+          "503": {
+            "description": "Not ready to answer"
           }
         }
       }
@@ -182,6 +191,25 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/ingest": {
+      "post": {
+        "summary": "Ingest Data",
+        "operationId": "ingest_data_api_ingest_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "Another ingestion is already running"
           }
         }
       }

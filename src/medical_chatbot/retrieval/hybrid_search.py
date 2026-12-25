@@ -1,20 +1,19 @@
-from pathlib import Path
-
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
+from langchain_core.documents import Document
 
-from medical_chatbot.indexing.keyword_index import build_bm25_retriever, load_chunks
+from medical_chatbot.indexing.keyword_index import build_bm25_retriever
 
 
 def get_hybrid_retriever(
     vector_store: Chroma,
-    chunks_file: Path,
+    chunks: list[Document],
     bm25_weight: float = 0.4,
     vector_weight: float = 0.6,
 ) -> EnsembleRetriever:
     return EnsembleRetriever(
         retrievers=[
-            build_bm25_retriever(load_chunks(chunks_file)),
+            build_bm25_retriever(chunks),
             vector_store.as_retriever(search_kwargs={"k": 10}),
         ],
         weights=[bm25_weight, vector_weight],
