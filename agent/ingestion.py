@@ -4,77 +4,50 @@ import os
 import re
 from pathlib import Path
 
-from dotenv import load_dotenv
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
-from langchain_openai import OpenAIEmbeddings
+from langchain_core.embeddings import Embeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from agent.config import PROJECT_ROOT
+from agent.config import Settings
 from pydantic_models.initial_pydantic_models import StoredChunk
 
-DATA_DIR = str(PROJECT_ROOT / "data")
-CHUNKS_PATH = PROJECT_ROOT / "DB" / "chunks.jsonl"
 COLLECTION_NAME = "medical_knowledge"
 
 logger = logging.getLogger(__name__)
 
 
-def medical_tokenizer(text: str):
+def medical_tokenizer(text: str) -> list[str]:
     """Preserves exact drug dosages (e.g., 500mg) and hyphenated medical terms."""
     return re.findall(r'\b\w+(?:-\w+)*\b', text.lower())
 
-# laod data as documents
+
+def load_pages(data_dir: Path, home: Path) -> list[Document]:
+    """Loads one document per PDF page."""
+    pages = []
+    for pdf_file in data_dir.glob("*.pdf"):
+        # Relative source keeps chunk IDs stable and server paths out of responses
+        source = os.path.relpath(pdf_file, home)
+        loaded = PyPDFLoader(str(pdf_file)).load()
+        pages += [
+            page.model_copy(update={"metadata": {**page.metadata, "source": source}})
+            for page in loaded
+        ]
+        logger.info("Loaded %d pages", len(loaded))
+    return pages
 
 
-def load_data(dir_path: str) -> list[Document]:
-    all_documents = []
-    if Path(dir_path).exists():
-        pdf_files = list(Path(dir_path).glob("*.pdf"))
-        for pdf_file in pdf_files:
-            loader = PyPDFLoader(str(pdf_file))
-            docs = loader.load()
-            # Relative source keeps chunk IDs stable and server paths out of responses
-            for doc in docs:
-                doc.metadata["source"] = os.path.relpath(
-                    pdf_file, PROJECT_ROOT)
-            all_documents.extend(docs)
-            logger.info("Loaded %d pages", len(docs))
-
-    else:
-        logger.warning("No files found at %s", dir_path)
-
-    return all_documents
-
-
-def split_document(documents: list[Document]) -> list[Document]:
-    chunks = []
-    if documents:
-        # it is suggested to use 1000 as chunk size and 200 as overlap as this is for medical related chatbot
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size=1000,
-            chunk_overlap=200,
-            length_function=len,
-            separators=["\n\n", "\n", ". ", " ", ""]
-        )
-
-        chunks = splitter.split_documents(documents)
-
-        logger.info("Split into %d chunks", len(chunks))
-    else:
-        logger.warning("No document to chunk")
-
-    return chunks
-
-
-def get_embeddings(model_name: str, base_url: str) -> OpenAIEmbeddings:
-    load_dotenv()
-    return OpenAIEmbeddings(
-        model=model_name,
-        base_url=base_url
+def split_pages(pages: list[Document]) -> list[Document]:
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=200,
+        separators=["\n\n", "\n", ". ", " ", ""],
     )
+    chunks = splitter.split_documents(pages)
+    logger.info("Split into %d chunks", len(chunks))
+    return chunks
 
 
 def add_page_numbers(chunks: list[Document]) -> list[Document]:
@@ -132,28 +105,25 @@ def chunk_ids(chunks: list[Document]) -> list[str]:
     ]
 
 
-def create_vector_store(chunks: list[Document]) -> None:
-    embeddings = get_embeddings(
-        'qwen3-embedding-8b', 'https://api.siemens.com/llm/v1')
-
+def index_vectors(
+    chunks: list[Document], directory: Path, embeddings: Embeddings
+) -> None:
     Chroma.from_documents(
         collection_name=COLLECTION_NAME,
         documents=chunks,
         embedding=embeddings,
         ids=chunk_ids(chunks),
-        persist_directory=str(
-            Path(__file__).resolve().parent.parent / "DB" / "vectordb")
+        persist_directory=str(directory),
     )
+    logger.info("Vector index updated")
 
-    logger.info("ChromaDB vector store created")
 
-
-if __name__ == "__main__":
-    logging.basicConfig(format="%(message)s")
-    logger.setLevel(logging.INFO)
-    all_documents = load_data(DATA_DIR)
-    chunks = split_document(all_documents)
-    chunks = add_page_numbers(chunks)
-    create_vector_store(chunks)
-    save_chunks(chunks, CHUNKS_PATH)
+def ingest_documents(settings: Settings, embeddings: Embeddings) -> int:
+    """Builds both indexes and returns the number of chunks."""
+    chunks = add_page_numbers(
+        split_pages(load_pages(settings.data_dir, settings.home))
+    )
+    index_vectors(chunks, settings.vector_dir, embeddings)
+    save_chunks(chunks, settings.chunks_file)
     logger.info("Ingestion complete")
+    return len(chunks)

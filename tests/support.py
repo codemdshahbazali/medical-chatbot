@@ -4,36 +4,47 @@ from functools import partial
 from types import SimpleNamespace
 
 import httpx
+from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import FakeListChatModel
 from langchain_core.runnables import RunnableLambda
+from pydantic import SecretStr
 
-from agent import context_retrieval, ingestion, retrieval
+from agent import ingestion, models, retrieval
+from agent import services as service_module
 from agent.answer_generation import (
     answer_question,
     build_answer_chain,
     stream_answer,
 )
+from agent.config import Settings
 from agent.context_retrieval import retrieve_context
 from agent.query_transformation import build_query_chain, transform_query
 from agent.reranker import rerank_documents
+from agent.services import Services
 from app import main
-from pydantic_models.initial_pydantic_models import MedicalQueryPlan
+from app.dependencies import service_provider
+
+EMBEDDINGS = DeterministicFakeEmbedding(size=16)
 
 
 def make_rerank(handler, model_name="test-model"):
-    client = httpx.Client(
-        base_url="https://example.test/v1", transport=httpx.MockTransport(handler)
+    return partial(
+        rerank_documents,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        base_url="https://example.test/v1",
+        api_key=SecretStr("test-key"),
+        model_name=model_name,
     )
-    return partial(rerank_documents, client=client, model_name=model_name)
+
+
+def structured_model(respond):
+    return SimpleNamespace(with_structured_output=lambda schema: RunnableLambda(respond))
 
 
 def make_transform(respond):
-    model = SimpleNamespace(
-        with_structured_output=lambda schema: RunnableLambda(respond)
-    )
-    return partial(transform_query, chain=build_query_chain(model))
+    return partial(transform_query, chain=build_query_chain(structured_model(respond)))
 
 
 def make_retrieve(transform, search, rerank, top_n=6):
@@ -60,47 +71,57 @@ def make_stream(retrieve, response):
 
 def use_pipeline(monkeypatch, retrieve, response="Rest"):
     """Serve the API from a fake retriever and a fake answer model."""
-    chain = fake_chain(response)
-    monkeypatch.setattr(main, "get_answer_chain", lambda: chain)
-    monkeypatch.setattr(main, "get_retrieve", lambda: retrieve)
+    services = Services(
+        retrieve=retrieve,
+        answer=make_answer(retrieve, response),
+        stream_answer=make_stream(retrieve, response),
+    )
+    monkeypatch.setitem(
+        main.app.dependency_overrides, service_provider, lambda: lambda: services
+    )
 
 
-def use_local_indexes(monkeypatch, root):
-    """Point real indexing and search at a temporary folder, with fake models."""
-    (root / "data").mkdir()
-    embeddings = DeterministicFakeEmbedding(size=16)
-    for module in (ingestion, retrieval):
-        monkeypatch.setattr(module, "get_embeddings", lambda *args: embeddings)
-        monkeypatch.setattr(module, "__file__", str(root / "agent" / "module.py"))
-        monkeypatch.setattr(module, "CHUNKS_PATH", root / "DB" / "chunks.jsonl")
-    monkeypatch.setattr(ingestion, "PROJECT_ROOT", root)
-    monkeypatch.setattr(ingestion, "DATA_DIR", str(root / "data"))
+def local_settings(root):
+    return Settings(home=root, api_key=SecretStr("test-key"))
+
+
+def local_client(load_settings):
+    return TestClient(main.create_app(load_settings))
+
+
+def use_fake_models(monkeypatch):
+    """Keep real indexing and search, but replace every hosted model."""
+    plan = {"clinical_variations": [], "step_back_query": ""}
+    monkeypatch.setattr(models, "create_embeddings", lambda settings: EMBEDDINGS)
     monkeypatch.setattr(
-        context_retrieval,
-        "transform_query",
-        lambda question, chain: MedicalQueryPlan(
-            clinical_variations=[], step_back_query=""
-        ),
+        models,
+        "create_query_model",
+        lambda settings: structured_model(lambda prompt: plan),
     )
     monkeypatch.setattr(
-        context_retrieval,
+        models,
+        "create_answer_model",
+        lambda settings: FakeListChatModel(responses=["Rest"]),
+    )
+    monkeypatch.setattr(
+        service_module,
         "rerank_documents",
         lambda question, docs, top_n, **kwargs: docs[:top_n],
     )
-    main.get_retrieve.cache_clear()
 
 
 def load_pages(root):
-    return ingestion.load_data(str(root / "data"))
+    return ingestion.load_pages(root / "data", root)
 
 
 def split_pages(pages):
-    return ingestion.add_page_numbers(ingestion.split_document(pages))
+    return ingestion.add_page_numbers(ingestion.split_pages(pages))
 
 
-def build_indexes(chunks):
-    ingestion.create_vector_store(chunks)
-    ingestion.save_chunks(chunks, ingestion.CHUNKS_PATH)
+def build_indexes(chunks, root):
+    settings = local_settings(root)
+    ingestion.index_vectors(chunks, settings.vector_dir, EMBEDDINGS)
+    ingestion.save_chunks(chunks, settings.chunks_file)
 
 
 def round_trip_chunks(chunks, path):
@@ -108,12 +129,17 @@ def round_trip_chunks(chunks, path):
     return ingestion.load_chunks(path)
 
 
-def stored_vectors():
-    return retrieval.open_vector_store().get()
+def open_store(root):
+    return retrieval.open_vector_store(local_settings(root).vector_dir, EMBEDDINGS)
 
 
-def hybrid_search(query):
-    return retrieval.get_hybrid_retriever(retrieval.open_vector_store()).invoke(query)
+def stored_vectors(root):
+    return open_store(root).get()
+
+
+def hybrid_search(query, root):
+    chunks_file = local_settings(root).chunks_file
+    return retrieval.get_hybrid_retriever(open_store(root), chunks_file).invoke(query)
 
 
 def tokenize(text):
@@ -129,6 +155,7 @@ def doc(text, page=1, source="data\\a.pdf"):
 
 def write_pdf(path, pages):
     """Write a minimal PDF with one line of text per page."""
+    path.parent.mkdir(exist_ok=True)
     kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",

@@ -8,12 +8,13 @@ import sys
 
 from agent.config import PROJECT_ROOT
 from agent.ingestion import (
-    CHUNKS_PATH,
     build_bm25_retriever,
     load_chunks,
     medical_tokenizer,  # noqa: F401 - pickles built from the CLI look it up in __main__
     save_chunks,
 )
+
+CHUNKS_PATH = PROJECT_ROOT / "DB" / "chunks.jsonl"
 
 SAMPLE_QUERIES = [
     "asthma",

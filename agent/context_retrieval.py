@@ -1,23 +1,11 @@
 """Query transformation -> hybrid search -> deduplication -> re-ranking."""
 
 import logging
-import os
 from collections.abc import Callable, Iterable
-from functools import lru_cache, partial
 
-import httpx
-from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
-from agent.config import PROJECT_ROOT, RetrievalSettings
-from agent.query_transformation import (
-    build_query_chain,
-    create_query_model,
-    transform_query,
-)
-from agent.reranker import rerank_documents
-from agent.retrieval import get_hybrid_retriever, open_vector_store
 from pydantic_models.initial_pydantic_models import MedicalQueryPlan
 
 # Questions and document text are deliberately never logged (they may be sensitive)
@@ -77,27 +65,3 @@ def retrieve_context(
             "Re-ranking failed (%s); returning search order", type(error).__name__
         )
         return candidates[:limit]
-
-
-@lru_cache(maxsize=1)
-def get_retrieve() -> Callable[..., list[Document]]:
-    """Build once per process. Call cache_clear() after re-ingesting documents."""
-    load_dotenv(PROJECT_ROOT / ".env")
-    settings = RetrievalSettings()
-    client = httpx.Client(
-        base_url=settings.reranker_base_url,
-        headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
-        timeout=settings.reranker_timeout,
-    )
-    return partial(
-        retrieve_context,
-        transform=partial(
-            transform_query, chain=build_query_chain(create_query_model())
-        ),
-        search=get_hybrid_retriever(open_vector_store()).invoke,
-        rerank=partial(
-            rerank_documents, client=client, model_name=settings.reranker_model
-        ),
-        default_top_n=settings.reranker_top_n,
-        max_concurrency=settings.max_query_concurrency,
-    )

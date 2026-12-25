@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 import httpx
 from langchain_core.documents import Document
+from pydantic import SecretStr
 
 # Qwen3 re-rankers expect this prompt format, and the endpoint does not add it.
 # Without it, unrelated passages can score close to 1.0.
@@ -39,7 +40,10 @@ def rerank_documents(
     top_n: int,
     *,
     client: httpx.Client,
+    base_url: str,
+    api_key: SecretStr,
     model_name: str,
+    timeout: float = 30.0,
 ) -> list[Document]:
     """Orders documents by relevance using a hosted /rerank endpoint."""
     if not documents:
@@ -49,7 +53,9 @@ def rerank_documents(
         question, [doc.page_content for doc in documents], model_name
     )
     response = client.post(
-        "rerank",
+        f"{base_url.rstrip('/')}/rerank",
+        headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
+        timeout=timeout,
         json={
             "model": model_name,
             "query": query,

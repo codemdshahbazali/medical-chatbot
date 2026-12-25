@@ -3,8 +3,17 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support import doc, use_local_indexes, use_pipeline, write_pdf
+from support import (
+    build_indexes,
+    doc,
+    local_client,
+    local_settings,
+    use_fake_models,
+    use_pipeline,
+    write_pdf,
+)
 
+from agent.config import Settings
 from app import main
 
 client = TestClient(main.app)
@@ -96,7 +105,8 @@ def test_failures_give_503_without_leaking_details(
 
 
 def test_ingest_builds_indexes_and_reloads_them(monkeypatch, tmp_path):
-    use_local_indexes(monkeypatch, tmp_path)
+    use_fake_models(monkeypatch)
+    client = local_client(lambda: local_settings(tmp_path))
 
     write_pdf(tmp_path / "data" / "a.pdf", ["Asthma inhaler"])
     response = client.post("/api/ingest")
@@ -112,3 +122,32 @@ def test_ingest_builds_indexes_and_reloads_them(monkeypatch, tmp_path):
     assert client.post("/api/ingest").json()["number_of_chunks"] == 2
     second = client.post("/api/retrieve", json={"query": "Anemia iron"}).json()
     assert second[0]["page_content"].strip() == "Anemia iron"
+
+
+def test_starts_without_an_index_and_works_once_it_exists(monkeypatch, tmp_path):
+    use_fake_models(monkeypatch)
+    write_pdf(tmp_path / "data" / "a.pdf", ["Asthma inhaler"])
+    client = local_client(lambda: local_settings(tmp_path))
+
+    assert client.get("/health").status_code == 200
+    assert client.post("/api/ask", json={"question": "q"}).status_code == 503
+    stream = client.post("/api/ask/stream", json={"question": "q"}).text
+    assert stream.index("event: status") < stream.index("event: error")
+
+    client.post("/api/ingest")
+    assert client.post("/api/ask", json={"question": "q"}).json() == {
+        "answer": "Rest",
+        "source_pages": [{"file": "a.pdf", "page": 1}],
+    }
+
+
+def test_missing_api_key_gives_503_until_it_is_set(monkeypatch, tmp_path):
+    use_fake_models(monkeypatch)
+    build_indexes([doc("Asthma inhaler")], tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY")
+    client = local_client(lambda: Settings(home=tmp_path))
+
+    assert client.post("/api/ask", json={"question": "q"}).status_code == 503
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    assert client.post("/api/ask", json={"question": "q"}).status_code == 200

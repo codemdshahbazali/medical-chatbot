@@ -1,18 +1,13 @@
 """Generates a cited answer from the retrieved context."""
 
-import sys
 from collections.abc import Callable, Iterator
-from functools import lru_cache
 from pathlib import PureWindowsPath
 
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import Runnable
-from langchain_openai import ChatOpenAI
 
-from agent.config import GenerationSettings
-from agent.context_retrieval import get_retrieve
 from agent.prompts import ANSWER_PROMPT
 from pydantic_models.initial_pydantic_models import (
     AnswerResponse,
@@ -118,31 +113,3 @@ def stream_answer(
             pieces.append(piece)
             yield piece
     yield build_answer_response("".join(pieces), docs)
-
-
-@lru_cache(maxsize=1)
-def get_answer_chain() -> Runnable[dict[str, str], str]:
-    """Build once per process. Call get_retrieve() first, because it loads .env."""
-    settings = GenerationSettings()
-    return build_answer_chain(
-        ChatOpenAI(
-            model=settings.model,
-            base_url=settings.base_url,
-            temperature=0,
-            timeout=settings.timeout,
-            max_retries=settings.max_retries,
-        )
-    )
-
-
-if __name__ == "__main__":
-    query = " ".join(sys.argv[1:]) or (
-        "What are the recommended medications and contraindications "
-        "for acute pulmonary embolism?"
-    )
-    response = answer_question(
-        query, retrieve=get_retrieve(), chain=get_answer_chain()
-    )
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    print("\n=== FINAL ANSWER ===\n")
-    print(response.answer)
