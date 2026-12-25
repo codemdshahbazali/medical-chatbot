@@ -71,7 +71,8 @@ def build_answer_response(answer: str, docs: list[Document]) -> AnswerResponse:
     }
     return AnswerResponse(
         answer=answer.strip(),
-        source_pages=[SourcePage(file=file, page=page) for file, page in sorted(pages)],
+        source_pages=[SourcePage(file=file, page=page)
+                      for file, page in sorted(pages)],
     )
 
 

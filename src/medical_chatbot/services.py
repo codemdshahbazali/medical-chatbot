@@ -31,7 +31,8 @@ class Services(BaseModel):
 
     retrieve: Callable[..., list[Document]]
     answer: Callable[[str], AnswerResponse]
-    stream_answer: Callable[[str], Iterator[list[Passage] | str | AnswerResponse]]
+    stream_answer: Callable[[str],
+                            Iterator[list[Passage] | str | AnswerResponse]]
     has_vectors: Callable[[], bool]
 
 

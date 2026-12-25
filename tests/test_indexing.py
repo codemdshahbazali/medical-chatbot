@@ -25,7 +25,8 @@ def test_loads_one_document_per_page_with_relative_source(tmp_path):
 
     pages = load_pages(tmp_path)
 
-    assert [page.page_content.strip() for page in pages] == ["Asthma", "Anemia"]
+    assert [page.page_content.strip() for page in pages] == [
+        "Asthma", "Anemia"]
     assert [page.metadata["page"] for page in pages] == [0, 1]
     assert {page.metadata["source"].replace("\\", "/") for page in pages} == {
         "data/book.pdf"
@@ -54,7 +55,8 @@ def test_chunks_survive_saving_and_loading(tmp_path):
     # U+2028 and U+0085 count as line breaks for str.splitlines
     chunks = [doc("µg\nline\r\ntwo"), doc("separator\u2028and\u0085next", 2)]
 
-    assert round_trip_chunks(chunks, tmp_path / "new" / "chunks.jsonl") == chunks
+    assert round_trip_chunks(
+        chunks, tmp_path / "new" / "chunks.jsonl") == chunks
 
 
 def test_chunk_ids_are_stable(tmp_path):
@@ -68,7 +70,8 @@ def test_chunk_ids_are_stable(tmp_path):
 
 
 def test_hybrid_search_ranks_a_match_in_both_indexes_first(tmp_path):
-    texts = ["asthma inhaler", "anemia iron", "fracture cast", "migraine triptan"]
+    texts = ["asthma inhaler", "anemia iron",
+             "fracture cast", "migraine triptan"]
     chunks = [doc(text, page) for page, text in enumerate(texts, start=1)]
     build_indexes(chunks, tmp_path)
 

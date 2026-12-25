@@ -19,7 +19,8 @@ def load_pages(data_dir: Path, home: Path) -> list[Document]:
         source = os.path.relpath(pdf_file, home)
         loaded = PyPDFLoader(str(pdf_file)).load()
         pages += [
-            page.model_copy(update={"metadata": {**page.metadata, "source": source}})
+            page.model_copy(
+                update={"metadata": {**page.metadata, "source": source}})
             for page in loaded
         ]
         logger.info("Loaded %d pages", len(loaded))

@@ -44,7 +44,8 @@ def test_retrieve_returns_documents_and_passes_top_n(monkeypatch):
 
     use_pipeline(monkeypatch, retrieve)
 
-    response = client.post("/api/retrieve", json={"query": " cough ", "top_n": 3})
+    response = client.post(
+        "/api/retrieve", json={"query": " cough ", "top_n": 3})
 
     assert response.status_code == 200
     [result] = response.json()
@@ -116,7 +117,8 @@ def test_ingest_builds_indexes_and_reloads_them(monkeypatch, tmp_path):
         "message": "1 chunks ingested successfully.",
     }
     first = client.post("/api/retrieve", json={"query": "Anemia iron"}).json()
-    assert [result["page_content"].strip() for result in first] == ["Asthma inhaler"]
+    assert [result["page_content"].strip() for result in first] == [
+        "Asthma inhaler"]
 
     write_pdf(tmp_path / "data" / "b.pdf", ["Anemia iron"])
     assert client.post("/api/ingest").json()["number_of_chunks"] == 2

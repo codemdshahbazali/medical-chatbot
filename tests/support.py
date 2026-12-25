@@ -97,7 +97,8 @@ def local_client(load_settings):
 def use_fake_models(monkeypatch):
     """Keep real indexing and search, but replace every hosted model."""
     plan = {"clinical_variations": [], "step_back_query": ""}
-    monkeypatch.setattr(models, "create_embeddings", lambda settings: EMBEDDINGS)
+    monkeypatch.setattr(models, "create_embeddings",
+                        lambda settings: EMBEDDINGS)
     monkeypatch.setattr(
         models,
         "create_query_model",

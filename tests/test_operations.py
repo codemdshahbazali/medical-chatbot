@@ -81,14 +81,16 @@ def test_ready_only_once_the_indexes_exist(client, tmp_path):
 
 @pytest.mark.parametrize("path", ["/health", "/chat", "/missing"])
 def test_every_response_has_its_own_request_id(client, path):
-    first, second = (client.get(path).headers["x-request-id"] for _ in range(2))
+    first, second = (client.get(
+        path).headers["x-request-id"] for _ in range(2))
 
     assert len(first) == 32
     assert first != second
 
 
 @pytest.mark.parametrize(
-    ("sent", "kept"), [("trace-1.a_B", True), ("bad id", False), ("x" * 65, False)]
+    ("sent", "kept"), [("trace-1.a_B", True),
+                       ("bad id", False), ("x" * 65, False)]
 )
 def test_keeps_only_safe_incoming_request_ids(client, sent, kept):
     response = client.get("/health", headers={"X-Request-ID": sent})
@@ -108,7 +110,8 @@ def test_log_records_carry_the_request_id(client, path):
     logger = logging.getLogger("medical_chatbot.api.chat")
     logger.addFilter(record_id)
     try:
-        client.post(path, json={"question": "q"}, headers={"X-Request-ID": "trace"})
+        client.post(path, json={"question": "q"},
+                    headers={"X-Request-ID": "trace"})
     finally:
         logger.removeFilter(record_id)
 

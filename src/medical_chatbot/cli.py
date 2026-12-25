@@ -14,7 +14,8 @@ from medical_chatbot.services import build_services
 def main() -> None:
     parser = argparse.ArgumentParser(prog="medical-chatbot")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("ingest", help="build the search indexes from the PDFs")
+    commands.add_parser(
+        "ingest", help="build the search indexes from the PDFs")
     ask = commands.add_parser("ask", help="ask one question")
     ask.add_argument("question", nargs="+")
     arguments = parser.parse_args()

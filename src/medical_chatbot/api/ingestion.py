@@ -18,7 +18,8 @@ router = APIRouter()
 def ingest_data(request: Request):
     lock = request.app.state.ingest_lock
     if not lock.acquire(blocking=False):
-        raise HTTPException(status_code=409, detail="Ingestion is already running.")
+        raise HTTPException(
+            status_code=409, detail="Ingestion is already running.")
     try:
         settings = request.app.state.load_settings()
         count = ingest_documents(settings, models.create_embeddings(settings))

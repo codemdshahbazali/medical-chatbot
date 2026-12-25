@@ -37,7 +37,8 @@ def test_searches_all_queries_deduplicates_and_reranks_on_original_question():
         questions.append(question)
         return rerank(question, documents, top_n)
 
-    result = make_retrieve(plan, search, recording_rerank, top_n=10)("question")
+    result = make_retrieve(
+        plan, search, recording_rerank, top_n=10)("question")
 
     assert contents(result) == ["shared", "question", "variation", "broader"]
     assert questions == ["question"]
