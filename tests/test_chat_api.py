@@ -2,19 +2,11 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from langchain_core.documents import Document
-from langchain_core.language_models import FakeListChatModel
+from support import doc, use_pipeline
 
-from agent.answer_generation import AnswerGenerator
 from app import main
 
 client = TestClient(main.app)
-
-
-def use_retriever(monkeypatch, retrieve):
-    generator = AnswerGenerator(
-        retrieve, FakeListChatModel(responses=["Rest"]))
-    monkeypatch.setattr(main, "get_answer_generator", lambda: generator)
 
 
 def events(response):
@@ -45,9 +37,7 @@ def test_home_route_is_unchanged():
 
 
 def test_streams_answer_events(monkeypatch):
-    doc = Document(page_content="text", metadata={
-                   "page_number": 2, "source": "a.pdf"})
-    use_retriever(monkeypatch, lambda q: [doc])
+    use_pipeline(monkeypatch, lambda q: [doc("text", 2)])
 
     response = client.post("/api/ask/stream", json={"question": "q"})
 
@@ -68,7 +58,7 @@ def test_stream_reports_failure_without_details(monkeypatch):
     def fail(question):
         raise RuntimeError("secret detail")
 
-    use_retriever(monkeypatch, fail)
+    use_pipeline(monkeypatch, fail)
 
     response = client.post("/api/ask/stream", json={"question": "q"})
 

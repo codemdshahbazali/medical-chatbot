@@ -1,9 +1,11 @@
+import pickle
+from pathlib import Path
+
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
 from langchain_core.vectorstores import VectorStoreRetriever
-from pathlib import Path
+
 from agent.ingestion import BM25_PATH, get_embeddings
-import pickle
 
 COLLECTION_NAME = "medical_knowledge"
 

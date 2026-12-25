@@ -37,7 +37,15 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.ruff]
+extend-exclude = ["data"]
+
+[tool.ruff.lint]
+# Pipeline and route boundaries catch everything on purpose, to degrade or return 503
+ignore = ["BLE001"]

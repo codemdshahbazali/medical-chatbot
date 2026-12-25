@@ -1,18 +1,19 @@
-from langchain_core import __version__ as core_version
-from dotenv import load_dotenv
-from langchain_openai import OpenAIEmbeddings
-from pathlib import Path
-from langchain_community.document_loaders import PyPDFLoader
-# from langchain_community.vectorstores import Chroma # depcricated
-from langchain_chroma import Chroma
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_core.documents import Document
-from langchain_community.retrievers import BM25Retriever
-import pickle
 import hashlib
 import logging
 import os
+import pickle
 import re
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# from langchain_community.vectorstores import Chroma # depcricated
+from langchain_chroma import Chroma
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.retrievers import BM25Retriever
+from langchain_core.documents import Document
+from langchain_openai import OpenAIEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from agent.config import PROJECT_ROOT
 
@@ -112,7 +113,7 @@ def create_vectorstroe(chunks: list[Document]):
         hashlib.sha256(
             f"{doc.metadata.get('source', '')}|"
             f"{doc.metadata.get('page', '')}|"
-            f"{index}|{doc.page_content}".encode("utf-8")
+            f"{index}|{doc.page_content}".encode()
         ).hexdigest()
         for index, doc in enumerate(chunks)
     ]
