@@ -1,6 +1,6 @@
 from support import doc, make_answer, make_stream
 
-from agent.answer_generation import (
+from medical_chatbot.answering.pipeline import (
     INSUFFICIENT_CONTEXT_MESSAGE,
     format_docs_with_pages,
 )

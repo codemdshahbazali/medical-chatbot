@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from support import doc, use_pipeline
 
-from app import main
+from medical_chatbot import main
 
 client = TestClient(main.app)
 

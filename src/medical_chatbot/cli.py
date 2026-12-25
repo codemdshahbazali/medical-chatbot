@@ -6,9 +6,9 @@ import sys
 
 import httpx
 
-from agent import config, models
-from agent.ingestion import ingest_documents
-from agent.services import build_services
+from medical_chatbot import config, models
+from medical_chatbot.indexing.pipeline import ingest_documents
+from medical_chatbot.services import build_services
 
 
 def main() -> None:
@@ -20,7 +20,7 @@ def main() -> None:
     arguments = parser.parse_args()
 
     logging.basicConfig(format="%(message)s")
-    logging.getLogger("agent").setLevel(logging.INFO)
+    logging.getLogger("medical_chatbot").setLevel(logging.INFO)
     settings = config.load_settings()
 
     if arguments.command == "ingest":

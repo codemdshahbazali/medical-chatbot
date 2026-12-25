@@ -5,9 +5,10 @@ from dotenv import load_dotenv
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-# Holds .env, data/ and DB/
-APP_HOME = Path(os.environ.get("APP_HOME", PROJECT_ROOT))
+PACKAGE_DIR = Path(__file__).resolve().parent
+WEB_DIR = PACKAGE_DIR / "web"
+# Holds .env, data/ and DB/. An installed wheel must set it, as the default is the repo
+APP_HOME = Path(os.environ.get("APP_HOME", PACKAGE_DIR.parent.parent))
 
 MODEL_ENDPOINT = "https://api.siemens.com/llm/v1"
 
@@ -41,26 +42,25 @@ class GenerationSettings(BaseSettings):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        frozen=True, populate_by_name=True, hide_input_in_errors=True
-    )
+    model_config = SettingsConfigDict(frozen=True, hide_input_in_errors=True)
 
-    home: Path = Field(default=APP_HOME, validation_alias="APP_HOME")
-    api_key: SecretStr = Field(validation_alias="OPENAI_API_KEY")
+    # Field names are also variable names, so "home" would read HOME
+    app_home: Path = APP_HOME
+    openai_api_key: SecretStr
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     generation: GenerationSettings = Field(default_factory=GenerationSettings)
 
     @property
     def data_dir(self) -> Path:
-        return self.home / "data"
+        return self.app_home / "data"
 
     @property
     def vector_dir(self) -> Path:
-        return self.home / "DB" / "vectordb"
+        return self.app_home / "DB" / "vectordb"
 
     @property
     def chunks_file(self) -> Path:
-        return self.home / "DB" / "chunks.jsonl"
+        return self.app_home / "DB" / "chunks.jsonl"
 
 
 def load_settings() -> Settings:

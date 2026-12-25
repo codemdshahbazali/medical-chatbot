@@ -8,12 +8,8 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import Runnable
 
-from agent.prompts import ANSWER_PROMPT
-from pydantic_models.initial_pydantic_models import (
-    AnswerResponse,
-    Passage,
-    SourcePage,
-)
+from medical_chatbot.answering.schemas import AnswerResponse, Passage, SourcePage
+from medical_chatbot.prompts import ANSWER_PROMPT
 
 INSUFFICIENT_CONTEXT_MESSAGE = (
     "The provided medical document does not contain sufficient information "

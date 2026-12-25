@@ -1,8 +1,8 @@
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
 
-from agent.prompts import QUERY_TRANSFORM_PROMPT
-from pydantic_models.initial_pydantic_models import MedicalQueryPlan
+from medical_chatbot.prompts import QUERY_TRANSFORM_PROMPT
+from medical_chatbot.retrieval.schemas import MedicalQueryPlan
 
 
 def build_query_chain(llm: BaseChatModel) -> Runnable:

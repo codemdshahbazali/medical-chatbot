@@ -1,61 +1,16 @@
 import logging
 from collections.abc import Iterable
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from fastapi.templating import Jinja2Templates
 
-from agent import models
-from agent.config import PROJECT_ROOT
-from agent.ingestion import ingest_documents
-from app.dependencies import ServiceProvider, reload_services
-from pydantic_models.initial_pydantic_models import (
-    AnswerResponse,
-    QuestionRequest,
-    RetrieveRequest,
-)
+from medical_chatbot.answering.schemas import AnswerResponse
+from medical_chatbot.api.dependencies import ServiceProvider
+from medical_chatbot.api.schemas import QuestionRequest, RetrieveRequest
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-templates = Jinja2Templates(directory=PROJECT_ROOT / "templates")
-
-# Framing is blocked so another site cannot trick a user into clicking Re-ingest
-CHAT_CSP = (
-    "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-)
-
-
-@router.get("/")
-def home():
-    return {
-        "message": "Welcome to RAG based Medical Chatbot"
-    }
-
-
-@router.get("/chat", include_in_schema=False)
-def chat(request: Request):
-    return templates.TemplateResponse(
-        request, "chat.html", headers={"Content-Security-Policy": CHAT_CSP}
-    )
-
-
-# Liveness only: checks neither the indexes nor the paid model endpoint
-@router.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@router.post("/api/ingest")
-def ingest_data(request: Request):
-    settings = request.app.state.load_settings()
-    count = ingest_documents(settings, models.create_embeddings(settings))
-    reload_services(request.app, settings)
-
-    return {
-        "number_of_chunks": count,
-        "message": f"{count} chunks ingested successfully."
-    }
 
 
 # POST keeps medical questions out of URLs and access logs

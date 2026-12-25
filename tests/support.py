@@ -11,20 +11,24 @@ from langchain_core.language_models import FakeListChatModel
 from langchain_core.runnables import RunnableLambda
 from pydantic import SecretStr
 
-from agent import ingestion, models, retrieval
-from agent import services as service_module
-from agent.answer_generation import (
+from medical_chatbot import main, models
+from medical_chatbot import services as service_module
+from medical_chatbot.answering.pipeline import (
     answer_question,
     build_answer_chain,
     stream_answer,
 )
-from agent.config import Settings
-from agent.context_retrieval import retrieve_context
-from agent.query_transformation import build_query_chain, transform_query
-from agent.reranker import rerank_documents
-from agent.services import Services
-from app import main
-from app.dependencies import service_provider
+from medical_chatbot.api.dependencies import service_provider
+from medical_chatbot.config import Settings
+from medical_chatbot.indexing import documents, keyword_index, vector_index
+from medical_chatbot.retrieval.hybrid_search import get_hybrid_retriever
+from medical_chatbot.retrieval.pipeline import retrieve_context
+from medical_chatbot.retrieval.query_transformation import (
+    build_query_chain,
+    transform_query,
+)
+from medical_chatbot.retrieval.reranker import rerank_documents
+from medical_chatbot.services import Services
 
 EMBEDDINGS = DeterministicFakeEmbedding(size=16)
 
@@ -82,7 +86,7 @@ def use_pipeline(monkeypatch, retrieve, response="Rest"):
 
 
 def local_settings(root):
-    return Settings(home=root, api_key=SecretStr("test-key"))
+    return Settings(app_home=root, openai_api_key=SecretStr("test-key"))
 
 
 def local_client(load_settings):
@@ -111,26 +115,26 @@ def use_fake_models(monkeypatch):
 
 
 def load_pages(root):
-    return ingestion.load_pages(root / "data", root)
+    return documents.load_pages(root / "data", root)
 
 
 def split_pages(pages):
-    return ingestion.add_page_numbers(ingestion.split_pages(pages))
+    return documents.add_page_numbers(documents.split_pages(pages))
 
 
 def build_indexes(chunks, root):
     settings = local_settings(root)
-    ingestion.index_vectors(chunks, settings.vector_dir, EMBEDDINGS)
-    ingestion.save_chunks(chunks, settings.chunks_file)
+    vector_index.index_vectors(chunks, settings.vector_dir, EMBEDDINGS)
+    keyword_index.save_chunks(chunks, settings.chunks_file)
 
 
 def round_trip_chunks(chunks, path):
-    ingestion.save_chunks(chunks, path)
-    return ingestion.load_chunks(path)
+    keyword_index.save_chunks(chunks, path)
+    return keyword_index.load_chunks(path)
 
 
 def open_store(root):
-    return retrieval.open_vector_store(local_settings(root).vector_dir, EMBEDDINGS)
+    return vector_index.open_vector_store(local_settings(root).vector_dir, EMBEDDINGS)
 
 
 def stored_vectors(root):
@@ -139,11 +143,11 @@ def stored_vectors(root):
 
 def hybrid_search(query, root):
     chunks_file = local_settings(root).chunks_file
-    return retrieval.get_hybrid_retriever(open_store(root), chunks_file).invoke(query)
+    return get_hybrid_retriever(open_store(root), chunks_file).invoke(query)
 
 
 def tokenize(text):
-    return ingestion.medical_tokenizer(text)
+    return keyword_index.medical_tokenizer(text)
 
 
 def doc(text, page=1, source="data\\a.pdf"):

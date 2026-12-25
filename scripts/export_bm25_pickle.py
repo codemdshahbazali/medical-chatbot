@@ -6,15 +6,15 @@ Unpickling can execute code, so only run this on a file this project created.
 import pickle
 import sys
 
-from agent.config import PROJECT_ROOT
-from agent.ingestion import (
+from medical_chatbot.config import APP_HOME
+from medical_chatbot.indexing.keyword_index import (
     build_bm25_retriever,
     load_chunks,
     medical_tokenizer,  # noqa: F401 - pickles built from the CLI look it up in __main__
     save_chunks,
 )
 
-CHUNKS_PATH = PROJECT_ROOT / "DB" / "chunks.jsonl"
+CHUNKS_PATH = APP_HOME / "DB" / "chunks.jsonl"
 
 SAMPLE_QUERIES = [
     "asthma",
@@ -28,7 +28,7 @@ SAMPLE_QUERIES = [
 
 
 def main() -> None:
-    with (PROJECT_ROOT / "bm25_medical_index.pkl").open("rb") as file:
+    with (APP_HOME / "bm25_medical_index.pkl").open("rb") as file:
         old = pickle.load(file)
     save_chunks(old.docs, CHUNKS_PATH)
 

@@ -13,8 +13,8 @@ from support import (
     write_pdf,
 )
 
-from agent.config import Settings
-from app import main
+from medical_chatbot import main
+from medical_chatbot.config import Settings
 
 client = TestClient(main.app)
 
@@ -145,7 +145,7 @@ def test_missing_api_key_gives_503_until_it_is_set(monkeypatch, tmp_path):
     use_fake_models(monkeypatch)
     build_indexes([doc("Asthma inhaler")], tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY")
-    client = local_client(lambda: Settings(home=tmp_path))
+    client = local_client(lambda: Settings(app_home=tmp_path))
 
     assert client.post("/api/ask", json={"question": "q"}).status_code == 503
 

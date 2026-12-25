@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
-from pydantic_models.initial_pydantic_models import MedicalQueryPlan
+from medical_chatbot.retrieval.schemas import MedicalQueryPlan
 
 # Questions and document text are deliberately never logged (they may be sensitive)
 logger = logging.getLogger(__name__)

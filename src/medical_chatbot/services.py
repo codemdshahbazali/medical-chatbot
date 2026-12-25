@@ -7,14 +7,22 @@ import httpx
 from langchain_core.documents import Document
 from pydantic import BaseModel, ConfigDict
 
-from agent import models
-from agent.answer_generation import answer_question, build_answer_chain, stream_answer
-from agent.config import Settings
-from agent.context_retrieval import retrieve_context
-from agent.query_transformation import build_query_chain, transform_query
-from agent.reranker import rerank_documents
-from agent.retrieval import get_hybrid_retriever, open_vector_store
-from pydantic_models.initial_pydantic_models import AnswerResponse, Passage
+from medical_chatbot import models
+from medical_chatbot.answering.pipeline import (
+    answer_question,
+    build_answer_chain,
+    stream_answer,
+)
+from medical_chatbot.answering.schemas import AnswerResponse, Passage
+from medical_chatbot.config import Settings
+from medical_chatbot.indexing.vector_index import open_vector_store
+from medical_chatbot.retrieval.hybrid_search import get_hybrid_retriever
+from medical_chatbot.retrieval.pipeline import retrieve_context
+from medical_chatbot.retrieval.query_transformation import (
+    build_query_chain,
+    transform_query,
+)
+from medical_chatbot.retrieval.reranker import rerank_documents
 
 
 class Services(BaseModel):
@@ -41,7 +49,7 @@ def build_services(settings: Settings, http_client: httpx.Client) -> Services:
             rerank_documents,
             client=http_client,
             base_url=retrieval.reranker_base_url,
-            api_key=settings.api_key,
+            api_key=settings.openai_api_key,
             model_name=retrieval.reranker_model,
             timeout=retrieval.reranker_timeout,
         ),

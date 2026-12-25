@@ -7,8 +7,8 @@ from typing import Annotated
 import httpx
 from fastapi import Depends, FastAPI, Request
 
-from agent.config import Settings
-from agent.services import Services, build_services
+from medical_chatbot.config import Settings
+from medical_chatbot.services import Services, build_services
 
 
 def _build(app: FastAPI, settings: Settings) -> Services:

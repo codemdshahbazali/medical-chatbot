@@ -2,17 +2,8 @@ from pathlib import Path
 
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
-from langchain_core.embeddings import Embeddings
 
-from agent.ingestion import COLLECTION_NAME, build_bm25_retriever, load_chunks
-
-
-def open_vector_store(directory: Path, embeddings: Embeddings) -> Chroma:
-    return Chroma(
-        collection_name=COLLECTION_NAME,
-        embedding_function=embeddings,
-        persist_directory=str(directory),
-    )
+from medical_chatbot.indexing.keyword_index import build_bm25_retriever, load_chunks
 
 
 def get_hybrid_retriever(

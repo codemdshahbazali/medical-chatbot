@@ -6,8 +6,8 @@ from threading import Lock
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from agent.config import PROJECT_ROOT, Settings, load_settings
-from app import routes
+from medical_chatbot.api import chat, ingestion, pages
+from medical_chatbot.config import WEB_DIR, Settings, load_settings
 
 
 @asynccontextmanager
@@ -20,8 +20,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def configure_logging() -> None:
     # INFO for this project's loggers only, so libraries stay quiet
     logging.basicConfig(format="%(levelname)s:%(name)s: %(message)s")
-    for package in ("agent", "app"):
-        logging.getLogger(package).setLevel(logging.INFO)
+    logging.getLogger("medical_chatbot").setLevel(logging.INFO)
 
 
 def create_app(load_settings: Callable[[], Settings] = load_settings) -> FastAPI:
@@ -32,10 +31,9 @@ def create_app(load_settings: Callable[[], Settings] = load_settings) -> FastAPI
     app.state.services = None
     app.state.services_lock = Lock()
     app.state.http_client = None
-    app.mount(
-        "/static", StaticFiles(directory=PROJECT_ROOT / "static"), name="static"
-    )
-    app.include_router(routes.router)
+    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+    for module in (pages, chat, ingestion):
+        app.include_router(module.router)
     return app
 
 

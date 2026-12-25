@@ -1,7 +1,7 @@
 from langchain_core.documents import Document
 from support import make_retrieve
 
-from pydantic_models.initial_pydantic_models import MedicalQueryPlan
+from medical_chatbot.retrieval.schemas import MedicalQueryPlan
 
 
 def search(query):

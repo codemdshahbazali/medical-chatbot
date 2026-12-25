@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from agent.config import Settings
+from medical_chatbot.config import Settings
 
 
 def test_defaults_match_the_existing_index_and_models(monkeypatch):
@@ -17,6 +17,13 @@ def test_defaults_match_the_existing_index_and_models(monkeypatch):
     assert settings.retrieval.reranker_model == "qwen3-reranker-0.6b"
     assert settings.generation.model == "qwen-3.8-27b"
     assert settings.vector_dir.parts[-2:] == ("DB", "vectordb")
+
+
+def test_default_folder_is_the_project_and_ignores_home(monkeypatch, tmp_path):
+    monkeypatch.delenv("APP_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert Settings().app_home == Path(__file__).resolve().parent.parent
 
 
 def test_reads_environment_variables(monkeypatch):
